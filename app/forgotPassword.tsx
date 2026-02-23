@@ -1,16 +1,15 @@
+import { supabase } from '@/app/supabase';
 import Icon from '@/assets/icons/icons';
 import BackButton from '@/components/BackButton';
 import Button from '@/components/Button';
+import CustomModal from '@/components/CustomModal';
 import Input from '@/components/Input';
 import ScreenWrapper from '@/components/ScreenWrapper';
 import { theme } from '@/constants/theme';
 import { hp, wp } from '@/helpers/common';
-import { supabase } from '@/lib/supabase';
-import * as Linking from 'expo-linking';
 import { useRouter } from 'expo-router';
 import React, { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import CustomModal from '@/components/CustomModal';
 
 const ForgotPassword = () => {
   const router = useRouter();

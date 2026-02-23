@@ -1,18 +1,18 @@
-import React, { useState } from 'react';
-import {
-  StyleSheet,
-  View,
-  Pressable,
-  Modal,
-  Text,
-  TouchableWithoutFeedback,
-} from 'react-native';
+import { supabase } from '@/app/supabase';
 import Icon from '@/assets/icons/icons';
 import { theme } from '@/constants/theme';
-import { useRouter } from 'expo-router';
 import { useAuth } from '@/contexts/authContext';
 import { hp } from '@/helpers/common';
-import { supabase } from '@/lib/supabase';
+import { useRouter } from 'expo-router';
+import React, { useState } from 'react';
+import {
+    Modal,
+    Pressable,
+    StyleSheet,
+    Text,
+    TouchableWithoutFeedback,
+    View,
+} from 'react-native';
 import CustomModal from './CustomModal'; // ✅ 1. Importar nuestro modal
 
 const SettingsButton = () => {

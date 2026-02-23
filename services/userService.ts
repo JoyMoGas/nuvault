@@ -1,4 +1,4 @@
-import { supabase } from "@/lib/supabase";
+import { supabase } from "@/app/supabase";
 
 type Response<T> = {
   success: boolean;

@@ -1,4 +1,4 @@
-import { supabase } from "../lib/supabase";
+import { supabase } from "../app/supabase";
 import { EncryptionService } from "./encryptionService";
 import { getUserId } from "./userService";
 

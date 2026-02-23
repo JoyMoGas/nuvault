@@ -1,15 +1,15 @@
-import { StyleSheet, Text, View, Pressable } from 'react-native';
-import React, { useState } from 'react';
-import { useRouter } from 'expo-router';
-import { hp, wp } from '../helpers/common';
-import { theme } from '../constants/theme';
-import ScreenWrapper from '../components/ScreenWrapper';
-import { StatusBar } from 'expo-status-bar';
-import BackButton from '../components/BackButton';
-import Input from '../components/Input';
-import Button from '../components/Button';
+import { supabase } from '@/app/supabase';
 import Icon from '@/assets/icons/icons';
-import { supabase } from '@/lib/supabase';
+import { useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import BackButton from '../components/BackButton';
+import Button from '../components/Button';
+import Input from '../components/Input';
+import ScreenWrapper from '../components/ScreenWrapper';
+import { theme } from '../constants/theme';
+import { hp, wp } from '../helpers/common';
 
 const Login = () => {
   const router = useRouter();

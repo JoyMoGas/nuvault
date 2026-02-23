@@ -1,9 +1,9 @@
 // hooks/useDeepLinkHandler.ts
+import { supabase } from '@/app/supabase';
+import { useAuthStore } from '@/store/authStore';
+import { useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import { Linking } from 'react-native';
-import { useRouter } from 'expo-router';
-import { supabase } from '@/lib/supabase';
-import { useAuthStore } from '@/store/authStore';
 
 export const useDeepLinkHandler = () => {
   const router = useRouter();

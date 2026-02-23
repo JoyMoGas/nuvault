@@ -1,13 +1,10 @@
-import React from "react";
-import { View } from "react-native"
-import FirstLoading from "@/components/FirstLoading";
+import { Redirect } from 'expo-router';
+import React from 'react';
 
 const Index = () => {
-	return (
-		<View style={{flex: 1, alignItems: 'center', justifyContent: 'center'}}>
-			<FirstLoading />
-		</View>
-	)
-}
+  // Esta pantalla no muestra nada. Su único trabajo es redirigir
+  // al punto de partida de los usuarios no autenticados.
+  return <Redirect href="/welcome" />;
+};
 
-export default Index
+export default Index;

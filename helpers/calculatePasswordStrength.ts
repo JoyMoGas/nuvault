@@ -1,4 +1,4 @@
-import { supabase } from '@/lib/supabase';
+import { supabase } from '@/app/supabase';
 
 // 🔹 Tipos
 export type StrengthLevel = "Very Weak" | "Weak" | "Medium" | "Strong" | "Very Strong";

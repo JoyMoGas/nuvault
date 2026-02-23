@@ -1,16 +1,16 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
-import { useRouter } from 'expo-router';
-import { supabase } from '@/lib/supabase';
-import ScreenWrapper from '@/components/ScreenWrapper';
-import Input from '@/components/Input';
-import Button from '@/components/Button';
+import { supabase } from '@/app/supabase';
 import Icon from '@/assets/icons/icons';
+import Button from '@/components/Button';
+import CustomModal from '@/components/CustomModal'; // ✅ 1. Importar nuestro modal
+import Input from '@/components/Input';
+import ScreenWrapper from '@/components/ScreenWrapper';
 import { theme } from '@/constants/theme';
 import { hp, wp } from '@/helpers/common';
-import { StatusBar } from 'expo-status-bar';
 import { useAuthStore } from '@/store/authStore';
-import CustomModal from '@/components/CustomModal'; // ✅ 1. Importar nuestro modal
+import { useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 const ResetPassword = () => {
   const router = useRouter();

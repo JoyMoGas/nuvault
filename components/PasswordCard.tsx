@@ -1,13 +1,13 @@
-import { Pressable, StyleSheet, Text, TouchableOpacity, View, ActivityIndicator } from 'react-native';
-import React, { useState } from 'react';
-import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
+import { supabase } from '@/app/supabase';
+import Icon, { IconName } from '@/assets/icons/icons';
 import { theme } from '@/constants/theme';
 import { hp } from '@/helpers/common';
-import Icon, { IconName } from '@/assets/icons/icons';
-import { supabase } from '@/lib/supabase';
-import { useRouter } from 'expo-router';
-import * as Clipboard from 'expo-clipboard';
 import { EncryptionService } from '@/services/encryptionService'; // ✅ 1. Importar el servicio de encriptación
+import * as Clipboard from 'expo-clipboard';
+import { useRouter } from 'expo-router';
+import React, { useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 
 const categoryIconsById: Record<number, IconName> = {
   1: 'email', 2: 'socialMedia', 3: 'shopping', 4: 'bank', 5: 'media', 

@@ -1,25 +1,25 @@
+import { supabase } from "@/app/supabase";
 import Icon from "@/assets/icons/icons";
 import BackButton from "@/components/BackButton";
+import CustomModal from "@/components/CustomModal";
 import ScreenWrapper from "@/components/ScreenWrapper";
 import { theme } from "@/constants/theme";
 import { useAuth } from "@/contexts/authContext";
 import { hp, wp } from "@/helpers/common";
 import { deleteUserAccount, updateUser } from "@/services/userService";
 import { useRouter } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import React, { useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  View,
+    ActivityIndicator,
+    Pressable,
+    ScrollView,
+    StyleSheet,
+    Switch,
+    Text,
+    TextInput,
+    View,
 } from "react-native";
-import { StatusBar } from "expo-status-bar";
-import CustomModal from "@/components/CustomModal";
-import { supabase } from "@/lib/supabase";
 
 const Settings = () => {
   const { user, setUserData } = useAuth();

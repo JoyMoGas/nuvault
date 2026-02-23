@@ -1,24 +1,24 @@
-import React, { useState } from "react";
-import { 
-    View, 
-    Text, 
-    StyleSheet,
-    KeyboardAvoidingView, // ✅ 1. Importar KeyboardAvoidingView
-    Platform              // ✅ 2. Importar Platform
-} from "react-native";
-import { useAuth } from "@/contexts/authContext";
-import { supabase } from "@/lib/supabase";
-import ScreenWrapper from "@/components/ScreenWrapper";
-import Input from "@/components/Input";
-import Button from "@/components/Button";
 import Icon from "@/assets/icons/icons";
-import { theme } from "@/constants/theme";
-import { hp, wp } from "@/helpers/common";
-import { StatusBar } from "expo-status-bar";
-import { useRouter } from "expo-router";
-import { useAuthStore } from "@/store/authStore";
 import BackButton from "@/components/BackButton";
+import Button from "@/components/Button";
 import CustomModal from "@/components/CustomModal";
+import Input from "@/components/Input";
+import ScreenWrapper from "@/components/ScreenWrapper";
+import { theme } from "@/constants/theme";
+import { useAuth } from "@/contexts/authContext";
+import { hp, wp } from "@/helpers/common";
+import { useAuthStore } from "@/store/authStore";
+import { useRouter } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import React, { useState } from "react";
+import {
+  KeyboardAvoidingView,
+  Platform,
+  StyleSheet,
+  Text,
+  View
+} from "react-native";
+import { supabase } from "../supabase";
 
 const ChangePassword = () => {
   const { user, logout } = useAuth();

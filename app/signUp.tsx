@@ -1,3 +1,5 @@
+import { FunctionsHttpError } from '@supabase/supabase-js';
+import * as Linking from 'expo-linking'; // ✅ 1. Importar Linking
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useState } from 'react';
@@ -5,14 +7,12 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Icon from '../assets/icons/icons/index';
 import BackButton from '../components/BackButton';
 import Button from '../components/Button';
+import CustomModal from '../components/CustomModal';
 import Input from '../components/Input';
 import ScreenWrapper from '../components/ScreenWrapper';
 import { theme } from '../constants/theme';
 import { hp, wp } from '../helpers/common';
-import { supabase } from '../lib/supabase';
-import { FunctionsHttpError } from '@supabase/supabase-js';
-import CustomModal from '../components/CustomModal';
-import * as Linking from 'expo-linking'; // ✅ 1. Importar Linking
+import { supabase } from './supabase';
 
 const SignUp = () => {
   const router = useRouter();
