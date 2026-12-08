@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet } from 'react-native';
-import { useRouter, Router } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { theme } from '@/constants/theme';
 import Icon from '@/assets/icons/icons/index';
 
@@ -9,7 +9,7 @@ interface BackButtonProps {
 }
 
 const BackButton: React.FC<BackButtonProps> = ({ size = 24 }) => {
-  const router: Router = useRouter();
+  const router = useRouter();
 
   return (
     <Pressable

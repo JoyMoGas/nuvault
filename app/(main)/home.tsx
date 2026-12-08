@@ -393,10 +393,14 @@ const styles = StyleSheet.create({
     zIndex: 100,
   },
   overlayContainer: {
-  ...StyleSheet.absoluteFillObject,
-  justifyContent: "center",
-  alignItems: "center",
-  zIndex: 999, // 🔑 asegura que quede arriba del ScrollView
-},
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    justifyContent: "center",
+    alignItems: "center",
+    zIndex: 999, // 🔑 asegura que quede arriba del ScrollView
+  },
 
 });

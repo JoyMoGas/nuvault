@@ -1,4 +1,5 @@
 // app/_layout.tsx
+import '../global.css';
 import { AuthProvider } from '@/contexts/authContext';
 import { useDeepLinkHandler } from '@/hooks/useDeepLinkHandler';
 import { useProtectedRoute } from '@/hooks/useProtectedRoute';

@@ -11,7 +11,7 @@ export const useDeepLinkHandler = () => {
   const { setRecoveryTokens, setIsRecoveringPassword } = useAuthStore();
 
   useEffect(() => {
-    const handleDeepLink = async (url: string | null) => {
+    const handleDeepLink = async (url: string | null | undefined) => {
       if (!url) return;
 
       const fragment = new URL(url).hash.substring(1);
