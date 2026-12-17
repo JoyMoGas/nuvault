@@ -15,7 +15,6 @@ import { hp, wp } from "@/helpers/common";
 import { theme } from "@/constants/theme";
 import ScreenWrapper from "@/components/ScreenWrapper";
 import { StatusBar } from "expo-status-bar";
-import BackButton from "@/components/BackButton";
 import Input from "@/components/Input";
 import Button from "@/components/Button";
 import Icon from "@/assets/icons/icons";
@@ -90,9 +89,20 @@ const AddPassword = () => {
     setCategoryPickerVisible(false);
   };
 
+  const resetForm = () => {
+    setSelectedCategory("");
+    setServiceName("");
+    setUsername("");
+    setPassword("");
+    setFavorite(false);
+    setPasswordStrength(null);
+    setErrors({ serviceName: "", general: "" });
+  };
+
   const handleSuccessModalClose = () => {
     setShowSuccessModal(false);
-    router.push("/home");
+    resetForm();
+    router.navigate("/(main)/(tabs)/home");
   };
 
   const handleAddPassword = async () => {
@@ -166,7 +176,6 @@ const AddPassword = () => {
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.header}>
-          <BackButton size={30} />
           <Text style={styles.title}>Create New</Text>
         </View>
 
@@ -300,9 +309,9 @@ const getColorForStrength = (level: StrengthLevel) => {
 export default AddPassword;
 
 const styles = StyleSheet.create({
-  container: { paddingHorizontal: wp(5), paddingBottom: hp(4) },
-  header: { flexDirection: "row", alignItems: "center", marginBottom: hp(2) },
-  title: { fontSize: hp(3), fontWeight: "bold", color: theme.colors.dark, textAlign: "center", flex: 1, marginLeft: -wp(7) },
+  container: { paddingHorizontal: wp(5), paddingBottom: 110 },
+  header: { flexDirection: "row", alignItems: "center", justifyContent: "center", marginBottom: hp(2) },
+  title: { fontSize: hp(3), fontWeight: "bold", color: theme.colors.dark, textAlign: "center" },
   sectionTitle: { fontSize: hp(2.5), fontWeight: "bold", color: theme.colors.dark, marginVertical: hp(2) },
   label: { color: theme.colors.darkGray, fontSize: hp(1.8), marginTop: hp(2), fontWeight: "500", marginBottom: hp(1) },
   pickerContainer: { height: hp(6.5), flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: wp(4), backgroundColor: "#FFFFFF", borderRadius: theme.radius.xl, borderWidth: 1, borderColor: "#E0E0E0" },

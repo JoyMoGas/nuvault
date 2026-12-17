@@ -1,5 +1,7 @@
 // app/_layout.tsx
 import '../global.css';
+import AnimatedSplashScreen from '@/components/AnimatedSplashScreen';
+import { theme } from '@/constants/theme';
 import { AuthProvider } from '@/contexts/authContext';
 import { useDeepLinkHandler } from '@/hooks/useDeepLinkHandler';
 import { useProtectedRoute } from '@/hooks/useProtectedRoute';
@@ -9,25 +11,31 @@ import React from 'react';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
-// ✅ MANTIENE EL SPLASH SCREEN VISIBLE HASTA QUE SE LO ORDENEMOS
-SplashScreen.preventAutoHideAsync();
+// Mantiene el splash nativo visible hasta que nuestra vista inicial monte y tome el relevo
+SplashScreen.preventAutoHideAsync().catch(() => {});
 
-function AuthStateGuard() {
+function RootLayoutContent() {
   useDeepLinkHandler();
-  useProtectedRoute();
-  return null;
-}
+  const isRouteResolved = useProtectedRoute();
 
-function RootLayoutNav() {
   return (
-    <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="welcome" />
-      <Stack.Screen name="login" />
-      <Stack.Screen name="signUp" />
-      <Stack.Screen name="forgotPassword" />
-      <Stack.Screen name="resetPassword" />
-      <Stack.Screen name="(main)" />
-    </Stack>
+    <>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: theme.colors.dark },
+        }}
+      >
+        <Stack.Screen name="index" />
+        <Stack.Screen name="welcome" />
+        <Stack.Screen name="login" />
+        <Stack.Screen name="signUp" />
+        <Stack.Screen name="forgotPassword" />
+        <Stack.Screen name="resetPassword" />
+        <Stack.Screen name="(main)" />
+      </Stack>
+      <AnimatedSplashScreen isReady={isRouteResolved} />
+    </>
   );
 }
 
@@ -35,8 +43,7 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={styles.container}>
       <AuthProvider>
-        <AuthStateGuard />
-        <RootLayoutNav />
+        <RootLayoutContent />
       </AuthProvider>
     </GestureHandlerRootView>
   );
@@ -45,5 +52,6 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    backgroundColor: theme.colors.dark,
   },
 });

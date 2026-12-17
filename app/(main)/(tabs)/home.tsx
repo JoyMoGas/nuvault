@@ -1,13 +1,10 @@
 import { supabase } from '@/app/supabase';
 import Icon from '@/assets/icons/icons';
 import CustomModal from '@/components/CustomModal';
-import GenerateButton from '@/components/GenerateButton';
-import GoToAdd from '@/components/GoToAdd';
 import PasswordCard from '@/components/PasswordCard';
 import ScreenWrapper from '@/components/ScreenWrapper';
 import SearchBar from '@/components/SearchBar';
-import SecurityScore from '@/components/SecurityScore';
-import ScoreBar from '@/components/SecurityScoreBar';
+import SecurityHealthCard from '@/components/SecurityHealthCard';
 import SettingsButton from '@/components/SettingsButton';
 import SuccessModal from '@/components/SuccessModal';
 import { theme } from '@/constants/theme';
@@ -42,12 +39,18 @@ interface Payload {
 
 const Home = () => {
   const { user } = useAuth();
-  const [greeting, setGreeting] = useState('');
+  const [greeting, setGreeting] = useState(() => getGreeting(new Date()));
   const [vaults, setVaults] = useState<Vault[]>([]);
-  const [securityStatus, setSecurityStatus] = useState(0);
+  const [healthStats, setHealthStats] = useState({
+    securityStatus: 0,
+    totalVaults: 0,
+    weakCount: 0,
+    reusedCount: 0,
+    attentionCount: 0,
+  });
   const [searchText, setSearchText] = useState('');
   const [selectedTag, setSelectedTag] = useState<'All' | 'Favorites' | 'Recent' | 'Oldest'>('All');
-  const [username, setUsername] = useState(user?.username || 'User');
+  const [username, setUsername] = useState((user as any)?.username || 'User');
   const [modalConfig, setModalConfig] = useState<any>(null);
   const [successModalVisible, setSuccessModalVisible] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
@@ -59,8 +62,9 @@ const Home = () => {
 
   useEffect(() => {
     setGreeting(getGreeting(new Date()));
-    if (user?.username) {
-      setUsername(user.username);
+    const userDisplayName = (user as any)?.username;
+    if (userDisplayName) {
+      setUsername(userDisplayName);
     }
   }, [user]);
 
@@ -150,8 +154,18 @@ const Home = () => {
   useEffect(() => {
     if (!user?.id) return;
     const fetchSecurity = async () => {
-      const result = await getUserSecurityStatus(user.id);
-      setSecurityStatus(result.securityStatus);
+      try {
+        const result = await getUserSecurityStatus(user.id);
+        setHealthStats({
+          securityStatus: result.securityStatus,
+          totalVaults: result.totalVaults,
+          weakCount: result.weakCount,
+          reusedCount: result.reusedCount,
+          attentionCount: result.attentionCount,
+        });
+      } catch (error) {
+        console.error('Failed to fetch security status:', error);
+      }
     };
     fetchSecurity();
   }, [user, vaults]);
@@ -185,31 +199,47 @@ const Home = () => {
     }
   };
 
+  const attentionMessage =
+    healthStats.totalVaults === 0
+      ? 'Add your first key to get started.'
+      : healthStats.attentionCount === 0
+        ? 'All your keys look strong today.'
+        : healthStats.attentionCount === 1
+          ? '1 key needs your attention today.'
+          : `${healthStats.attentionCount} keys need your attention today.`;
+
   return (
-    <ScreenWrapper bg={theme.colors.dark}>
-      <StatusBar style='light' />
+    <ScreenWrapper bg={theme.colors.light}>
+      <StatusBar style="dark" />
       <ScrollView
         contentContainerStyle={styles.scrollContainer}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.container}>
-          <View style={styles.userInfoRow}>
-            <View>
-              <Text style={styles.username}>{username}</Text>
-              <Text style={styles.greetings}>{greeting}</Text>
+        <View className="px-5 pt-2">
+          <View className="flex-row items-start justify-between">
+            <View className="flex-1 pr-4">
+              <Text className="text-[12px] font-semibold uppercase tracking-[1.8px] text-neutral-500">
+                Your private safe
+              </Text>
+              <Text className="mt-2 text-[34px] font-extrabold leading-[39px] tracking-tight text-[#1E1E1E]">
+                {greeting}, {username}
+              </Text>
             </View>
-            <SettingsButton />
+            <SettingsButton username={username} />
           </View>
-        </View>
 
-        <View style={styles.securityContainer}>
-          <ScoreBar score={securityStatus}>
-            <SecurityScore score={securityStatus} />
-          </ScoreBar>
-        </View>
+          <Text className="mt-2.5 text-[15px] text-neutral-500">
+            {attentionMessage}
+          </Text>
 
-        <View style={styles.generateContainer}>
-          <GenerateButton />
+          <View className="mt-6">
+            <SecurityHealthCard
+              score={healthStats.securityStatus}
+              totalKeys={healthStats.totalVaults}
+              weakCount={healthStats.weakCount}
+              reusedCount={healthStats.reusedCount}
+            />
+          </View>
         </View>
 
         <View style={styles.content}>
@@ -284,10 +314,6 @@ const Home = () => {
           />
         </View>
       )}
-
-      <View style={styles.floatingButton}>
-        <GoToAdd />
-      </View>
     </ScreenWrapper>
   );
 };
@@ -298,44 +324,13 @@ const styles = StyleSheet.create({
   scrollContainer: {
     flexGrow: 1,
   },
-  container: {
-    paddingHorizontal: hp(2),
-  },
-  username: {
-    color: theme.colors.light,
-    fontSize: theme.size.subtitle,
-    marginBottom: 4,
-    fontWeight: theme.fonts.medium,
-  },
-  greetings: {
-    color: theme.colors.light,
-    fontSize: theme.size.sm,
-  },
-  userInfo: {
-    flexDirection: 'column',
-    alignItems: 'flex-start',
-    marginBottom: 16,
-  },
-  securityContainer: {
-    marginTop: hp(2),
-    alignItems: 'center',
-    justifyContent: 'flex-start',
-  },
   content: {
     flex: 1,
-    marginTop: hp(5),
-    paddingTop: hp(2),
-    paddingHorizontal: hp(2),
+    marginTop: hp(3),
+    paddingHorizontal: 20,
+    paddingBottom: 110,
     backgroundColor: theme.colors.light,
-    borderTopLeftRadius: theme.radius.xxxl,
-    borderTopRightRadius: theme.radius.xxxl,
-    padding: wp(2),
     width: '100%',
-    shadowColor: '#000',
-    shadowOpacity: 0.2,
-    shadowOffset: { width: 0, height: -2 },
-    shadowRadius: 8,
-    elevation: 5,
     gap: 10,
   },
   tagsRow: {
@@ -374,33 +369,4 @@ const styles = StyleSheet.create({
     fontSize: theme.size.subtitle,
     textAlign: 'center',
   },
-  floatingButton: {
-    position: 'absolute',
-    bottom: 30,
-    right: 25,
-    zIndex: 100,
-  },
-  userInfoRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  generateContainer: {
-    position: 'absolute',
-    top: '33%',
-    right: 15,
-    zIndex: 100,
-  },
-  overlayContainer: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    justifyContent: "center",
-    alignItems: "center",
-    zIndex: 999, // 🔑 asegura que quede arriba del ScrollView
-  },
-
 });

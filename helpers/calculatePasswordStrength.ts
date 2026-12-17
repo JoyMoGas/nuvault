@@ -1,4 +1,5 @@
 import { supabase } from '@/app/supabase';
+import { EncryptionService } from '@/services/encryptionService';
 
 // 🔹 Tipos
 export type StrengthLevel = "Very Weak" | "Weak" | "Medium" | "Strong" | "Very Strong";
@@ -11,8 +12,30 @@ export interface VaultEntry {
   strength_score?: number;
 }
 
+export interface UserSecuritySummary {
+  securityStatus: number;
+  totalVaults: number;
+  weakCount: number;
+  reusedCount: number;
+  attentionCount: number;
+  levelCount: Record<StrengthLevel, number>;
+  vaults: VaultEntry[];
+}
+
+const safeDecryptForAudit = (encryptedPassword: string): string => {
+  if (!encryptedPassword) return '';
+  try {
+    if (!EncryptionService.isMasterKeySet()) {
+      EncryptionService.setTempMasterKey();
+    }
+    return EncryptionService.decryptPassword(encryptedPassword);
+  } catch {
+    return encryptedPassword;
+  }
+};
+
 // 🔹 Función avanzada para calcular fuerza de contraseña
-export function calculatePasswordStrength(password: string): { level: StrengthLevel, score: number } {
+export function calculatePasswordStrength(password: string): { level: StrengthLevel; score: number } {
   let score = 0;
 
   // 🔹 Longitud
@@ -49,28 +72,55 @@ export function calculatePasswordStrength(password: string): { level: StrengthLe
   return { level, score };
 }
 
-// 🔹 Función principal: calcular security status
-export async function getUserSecurityStatus(userId: string) {
+// 🔹 Función principal: calcular security status y métricas de salud
+export async function getUserSecurityStatus(userId: string): Promise<UserSecuritySummary> {
+  const emptyLevelCount: Record<StrengthLevel, number> = {
+    "Very Weak": 0,
+    "Weak": 0,
+    "Medium": 0,
+    "Strong": 0,
+    "Very Strong": 0,
+  };
+
   // 1️⃣ Obtener todas las vaults del usuario
-  const { data: vaults, error } = await supabase
-    .from<VaultEntry>('vault_entries')
+  const { data, error } = await supabase
+    .from('vault_entries')
     .select('*')
     .eq('user_id', userId);
 
   if (error) throw error;
-  if (!vaults) return { securityStatus: 0, totalVaults: 0 };
+  const vaults = (data || []) as VaultEntry[];
 
-  let updatedVaults: VaultEntry[] = [];
+  if (vaults.length === 0) {
+    return {
+      securityStatus: 0,
+      totalVaults: 0,
+      weakCount: 0,
+      reusedCount: 0,
+      attentionCount: 0,
+      levelCount: emptyLevelCount,
+      vaults: [],
+    };
+  }
+
+  const updatedVaults: VaultEntry[] = [];
+  const decryptedPasswords = new Map<string, string>();
+  const passwordFrequency = new Map<string, number>();
   let totalScore = 0;
 
   for (const vault of vaults) {
+    const plainPassword = safeDecryptForAudit(vault.encrypted_password);
+    decryptedPasswords.set(vault.id, plainPassword);
+    if (plainPassword) {
+      passwordFrequency.set(plainPassword, (passwordFrequency.get(plainPassword) || 0) + 1);
+    }
+
     // 2️⃣ Si no tiene fuerza calculada, calcularla
     let strength = vault.strength;
     let score = vault.strength_score;
 
     if (!strength || score === undefined || score === null) {
-      const password = vault.encrypted_password; // Desencriptar si fuera necesario
-      const result = calculatePasswordStrength(password);
+      const result = calculatePasswordStrength(plainPassword || vault.encrypted_password);
       strength = result.level;
       score = result.score;
 
@@ -89,24 +139,43 @@ export async function getUserSecurityStatus(userId: string) {
   }
 
   // 4️⃣ Calcular Security Status promedio
-  const securityStatus = vaults.length > 0 ? Math.round(totalScore / vaults.length) : 0;
+  const securityStatus = Math.round(totalScore / vaults.length);
 
-  // 5️⃣ Contar por nivel (opcional, para UI o gráficas)
-  const levelCount: Record<StrengthLevel, number> = {
-    "Very Weak": 0,
-    "Weak": 0,
-    "Medium": 0,
-    "Strong": 0,
-    "Very Strong": 0
-  };
-  updatedVaults.forEach(v => {
-    if (v.strength) levelCount[v.strength]++;
+  // 5️⃣ Contar por nivel, débiles, repetidas y llaves que necesitan atención
+  const levelCount: Record<StrengthLevel, number> = { ...emptyLevelCount };
+  const attentionIds = new Set<string>();
+  let weakCount = 0;
+  let reusedCount = 0;
+
+  updatedVaults.forEach((v) => {
+    if (v.strength && levelCount[v.strength] !== undefined) {
+      levelCount[v.strength]++;
+    }
+
+    const isWeak =
+      v.strength === "Very Weak" ||
+      v.strength === "Weak" ||
+      (v.strength_score !== undefined && v.strength_score < 50);
+
+    if (isWeak) {
+      weakCount++;
+      attentionIds.add(v.id);
+    }
+
+    const plain = decryptedPasswords.get(v.id) || '';
+    if (plain && (passwordFrequency.get(plain) || 0) > 1) {
+      reusedCount++;
+      attentionIds.add(v.id);
+    }
   });
 
   return {
-    securityStatus,   // porcentaje 0-100
-    totalVaults: vaults.length,
-    levelCount,       // resumen por nivel
-    vaults: updatedVaults
+    securityStatus,
+    totalVaults: updatedVaults.length,
+    weakCount,
+    reusedCount,
+    attentionCount: attentionIds.size,
+    levelCount,
+    vaults: updatedVaults,
   };
 }

@@ -248,7 +248,7 @@ const EditPassword = () => {
 
   const handleSuccessModalClose = () => {
     setShowSuccessModal(false);
-    router.push("/home");
+    router.replace("/(main)/(tabs)/home");
   };
 
   return (

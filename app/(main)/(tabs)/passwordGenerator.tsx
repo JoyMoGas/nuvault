@@ -4,7 +4,6 @@ import { hp, wp } from '@/helpers/common';
 import { theme } from '@/constants/theme';
 import ScreenWrapper from '@/components/ScreenWrapper';
 import { StatusBar } from 'expo-status-bar';
-import BackButton from '@/components/BackButton';
 import Button from '@/components/Button';
 import Icon from '@/assets/icons/icons';
 import { calculatePasswordStrength, StrengthLevel } from '@/helpers/calculatePasswordStrength';
@@ -64,7 +63,6 @@ const PasswordGenerator = () => {
       <StatusBar style="dark" />
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
-            <BackButton size={30} />
             <Text style={styles.title}>Generator</Text>
         </View>
 
@@ -172,11 +170,12 @@ const getColorForStrength = (level: StrengthLevel) => {
 const styles = StyleSheet.create({
   container: {
     paddingHorizontal: wp(5),
-    paddingBottom: hp(4),
+    paddingBottom: 110,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     marginBottom: hp(3),
   },
   title: {
@@ -184,8 +183,6 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: theme.colors.dark,
     textAlign: 'center',
-    flex: 1,
-    marginLeft: -wp(7),
   },
   passwordDisplay: {
     flexDirection: 'row',

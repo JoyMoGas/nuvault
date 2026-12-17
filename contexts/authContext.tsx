@@ -12,6 +12,28 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+const AUTH_SESSION_TIMEOUT_MS = 5000;
+const PROFILE_FETCH_TIMEOUT_MS = 2500;
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`Operation timed out after ${ms}ms`));
+    }, ms);
+
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      }
+    );
+  });
+}
+
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
@@ -19,34 +41,90 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   // Efecto para la sesión inicial y cambios de autenticación
   useEffect(() => {
-    // Obtenemos la sesión inicial para saber si el usuario ya estaba logueado
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
-      setSession(session);
-      if (session?.user) {
-        // Si hay sesión, obtenemos los datos del perfil (username) y los unimos
-        const res = await getUserData(session.user.id);
-        const fullUser = { ...session.user, ...(res.success ? res.data : {}) };
-        setUser(fullUser);
-      }
-      setAuthInitialized(true); // Marcamos como inicializado
-    });
+    let isMounted = true;
 
-    // Luego, escuchamos los cambios futuros (SIGNED_IN, SIGNED_OUT)
-    const { data: authListener } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
-        setSession(session);
-        if (session?.user) {
-          const res = await getUserData(session.user.id);
-          const fullUser = { ...session.user, ...(res.success ? res.data : {}) };
-          setUser(fullUser);
+    const enrichUserProfile = async (baseUser: User) => {
+      try {
+        const res = await getUserData(baseUser.id);
+        if (isMounted && res.success && res.data) {
+          setUser((current) =>
+            current?.id === baseUser.id ? { ...current, ...res.data } : current
+          );
+        }
+      } catch (error) {
+        console.warn("Error fetching user profile:", error);
+      }
+    };
+
+    const initializeAuth = async () => {
+      try {
+        const {
+          data: { session: initialSession },
+          error,
+        } = await withTimeout(supabase.auth.getSession(), AUTH_SESSION_TIMEOUT_MS);
+
+        if (!isMounted) return;
+
+        if (error) {
+          console.warn("Error getting initial session:", error.message);
+          setSession(null);
+          setUser(null);
+          return;
+        }
+
+        setSession(initialSession);
+
+        if (initialSession?.user) {
+          setUser(initialSession.user);
+          // Esperamos un máximo breve por el perfil para evitar parpadeos sin bloquear el arranque
+          await Promise.race([
+            enrichUserProfile(initialSession.user),
+            new Promise((resolve) => setTimeout(resolve, PROFILE_FETCH_TIMEOUT_MS)),
+          ]);
         } else {
           setUser(null);
+        }
+      } catch (error) {
+        console.warn("Auth initialization failed or timed out:", error);
+        if (isMounted) {
+          setSession(null);
+          setUser(null);
+        }
+      } finally {
+        if (isMounted) {
+          setAuthInitialized(true);
+        }
+      }
+    };
+
+    initializeAuth();
+
+    // Escuchamos cambios posteriores de autenticación (SIGNED_IN, SIGNED_OUT, TOKEN_REFRESHED, etc.)
+    const { data: authListener } = supabase.auth.onAuthStateChange(
+      async (event, nextSession) => {
+        if (!isMounted || event === "INITIAL_SESSION") return;
+
+        try {
+          setSession(nextSession);
+          if (nextSession?.user) {
+            setUser((current) =>
+              current?.id === nextSession.user.id
+                ? { ...current, ...nextSession.user }
+                : nextSession.user
+            );
+            await enrichUserProfile(nextSession.user);
+          } else {
+            setUser(null);
+          }
+        } catch (error) {
+          console.warn("Error handling auth state change:", error);
         }
       }
     );
 
     // Limpiamos el listener cuando el componente se desmonta
     return () => {
+      isMounted = false;
       authListener.subscription.unsubscribe();
     };
   }, []);

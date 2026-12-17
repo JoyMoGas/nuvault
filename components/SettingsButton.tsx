@@ -15,7 +15,11 @@ import {
 } from 'react-native';
 import CustomModal from './CustomModal'; // ✅ 1. Importar nuestro modal
 
-const SettingsButton = () => {
+interface SettingsButtonProps {
+  username?: string;
+}
+
+const SettingsButton: React.FC<SettingsButtonProps> = ({ username }) => {
   const [menuVisible, setMenuVisible] = useState(false);
   // ✅ 2. Añadir estado para la configuración del modal
   const [modalConfig, setModalConfig] = useState<any>(null);
@@ -30,7 +34,11 @@ const SettingsButton = () => {
 
   const navigate = (route: RouteKeys) => router.push(Routes[route]);
 
-  const { logout } = useAuth();
+  const { user } = useAuth();
+  const displayName =
+    username ||
+    ((user as { username?: string } | null)?.username ?? user?.email ?? 'U');
+  const initial = displayName.trim().charAt(0).toUpperCase() || 'U';
 
   const handleClose = () => setMenuVisible(false);
 
@@ -67,8 +75,13 @@ const SettingsButton = () => {
 
   return (
     <View>
-      <Pressable onPress={() => setMenuVisible(true)}>
-        <Icon name="settings" size={28} color={theme.colors.light} />
+      <Pressable
+        onPress={() => setMenuVisible(true)}
+        accessibilityRole="button"
+        accessibilityLabel="Account settings"
+        className="h-11 w-11 items-center justify-center rounded-full bg-primary active:opacity-80"
+      >
+        <Text className="text-[17px] font-bold text-[#1E1E1E]">{initial}</Text>
       </Pressable>
 
       <Modal

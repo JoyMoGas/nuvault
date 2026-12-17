@@ -1,38 +1,56 @@
-import { useEffect } from 'react';
-import { useRouter, useSegments } from 'expo-router';
 import { useAuth } from '@/contexts/authContext';
-import * as SplashScreen from 'expo-splash-screen';
+import { useAuthStore } from '@/store/authStore';
+import { useRootNavigationState, useRouter, useSegments } from 'expo-router';
+import { useEffect } from 'react';
 
-export const useProtectedRoute = () => {
+export const useProtectedRoute = (): boolean => {
   const { user, authInitialized } = useAuth();
+  const isRecoveringPassword = useAuthStore((state) => state.isRecoveringPassword);
   const segments = useSegments();
   const router = useRouter();
+  const rootNavigationState = useRootNavigationState();
+
+  const isNavigationReady = Boolean(rootNavigationState?.key);
+  const firstSegment = segments[0] as string | undefined;
+  const isOnIndex = !firstSegment || firstSegment === 'index';
+  const inAppGroup = firstSegment === '(main)';
+  const isResetPassword = firstSegment === 'resetPassword';
 
   useEffect(() => {
-    // Si la comprobación inicial de Supabase no ha terminado, no hacemos nada.
-    if (!authInitialized) {
+    if (!authInitialized || !isNavigationReady) {
       return;
     }
 
-    const inAppGroup = segments[0] === '(main)';
-
-    // Usamos un bloque if/else para cubrir todos los casos.
-    if (user) {
-      // Si el usuario está logueado...
-      if (!inAppGroup) {
-        // ... y no está en el grupo principal de la app, lo redirigimos a home.
-        router.replace('/(main)/home');
+    if (isRecoveringPassword) {
+      if (!isResetPassword) {
+        router.replace('/resetPassword');
       }
-    } else {
-      // Si el usuario NO está logueado...
-      if (inAppGroup) {
-        // ... pero está intentando acceder a una ruta protegida, lo sacamos.
-        router.replace('/welcome');
-      }
+      return;
     }
-    
-    // Ocultamos la pantalla de carga solo después de que toda la lógica ha sido evaluada.
-    SplashScreen.hideAsync();
 
-  }, [user, authInitialized, segments, router]);
+    if (user) {
+      if (!inAppGroup) {
+        router.replace('/(main)/(tabs)/home');
+      }
+    } else if (inAppGroup || isOnIndex) {
+      router.replace('/welcome');
+    }
+  }, [
+    user,
+    authInitialized,
+    isNavigationReady,
+    isRecoveringPassword,
+    inAppGroup,
+    isOnIndex,
+    isResetPassword,
+    router,
+  ]);
+
+  const isRouteResolved =
+    authInitialized &&
+    isNavigationReady &&
+    !isOnIndex &&
+    (isRecoveringPassword ? isResetPassword : user ? inAppGroup : !inAppGroup);
+
+  return isRouteResolved;
 };
