@@ -36,7 +36,9 @@ function Move-EmulatorToScreen {
 
     foreach ($proc in $windows) {
         [EmulatorWindowHelper]::ShowWindow($proc.MainWindowHandle, 9) | Out-Null
-        [EmulatorWindowHelper]::SetWindowPos($proc.MainWindowHandle, [IntPtr]::Zero, 100, 100, 420, 860, 0x0040) | Out-Null
+        # 0x0045 = SWP_NOSIZE (0x0001) | SWP_NOZORDER (0x0004) | SWP_SHOWWINDOW (0x0040)
+        # Keep the emulator's native window size so touch/click coordinates stay accurate
+        [EmulatorWindowHelper]::SetWindowPos($proc.MainWindowHandle, [IntPtr]::Zero, 100, 100, 0, 0, 0x0045) | Out-Null
         [EmulatorWindowHelper]::SetForegroundWindow($proc.MainWindowHandle) | Out-Null
     }
 

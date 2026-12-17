@@ -9,10 +9,12 @@ import { theme } from '@/constants/theme';
 import { hp, wp } from '@/helpers/common';
 import Logo from '@/assets/images/logo-text.svg';
 import PhoneImg from '@/assets/images/image.png';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Button from '@/components/Button';
 
 const Welcome = () => {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const Routes = {
     SIGN_UP: '/signUp',
     LOGIN: '/login',
@@ -33,6 +35,7 @@ const Welcome = () => {
         </View>
 
         <MaskedView
+          pointerEvents="none"
           style={styles.maskedViewContainer}
           maskElement={
             <LinearGradient
@@ -49,7 +52,12 @@ const Welcome = () => {
           />
         </MaskedView>
 
-        <View style={styles.infoContainer}>
+        <View
+          style={[
+            styles.infoContainer,
+            { paddingBottom: Math.max(insets.bottom, hp(3)) },
+          ]}
+        >
           <View style={styles.textContainer}>
             <Text style={styles.title}>
               Manage all your{'\n'}passwords in one{'\n'}safe place.
@@ -70,7 +78,7 @@ const Welcome = () => {
 						<Text style={styles.loginText}>
 							Already have an account?
 						</Text>
-						<Pressable onPress={() => navigate('LOGIN')}>
+						<Pressable onPress={() => navigate('LOGIN')} hitSlop={12}>
 							<Text style={[styles.loginText, {color: theme.colors.primary, fontWeight: theme.fonts.semibold}]}>
 								Login
 							</Text>
@@ -113,10 +121,11 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 0,
     width: '100%',
-    height: hp(45),
+    minHeight: hp(45),
     paddingHorizontal: wp(6),
     justifyContent: 'center',
     alignItems: 'center',
+    zIndex: 5,
   },
   textContainer: {
     alignItems: 'flex-start'
