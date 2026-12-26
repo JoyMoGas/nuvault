@@ -82,6 +82,12 @@
             "backgroundColor": "#2E2E2E"
           }
         }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Allow Nuvault to use Face ID to unlock your vault and protect sensitive actions."
+        }
       ]
     ],
     "experiments": {
