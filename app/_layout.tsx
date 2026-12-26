@@ -1,13 +1,15 @@
 // app/_layout.tsx
 import '../global.css';
 import AnimatedSplashScreen from '@/components/AnimatedSplashScreen';
+import BiometricLockOverlay from '@/components/BiometricLockOverlay';
 import { theme } from '@/constants/theme';
 import { AuthProvider } from '@/contexts/authContext';
 import { useDeepLinkHandler } from '@/hooks/useDeepLinkHandler';
 import { useProtectedRoute } from '@/hooks/useProtectedRoute';
+import { useSettingsStore } from '@/store/settingsStore';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import React from 'react';
+import React, { useEffect } from 'react';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
@@ -17,6 +19,11 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 function RootLayoutContent() {
   useDeepLinkHandler();
   const isRouteResolved = useProtectedRoute();
+  const hydrateSettings = useSettingsStore((state) => state.hydrateSettings);
+
+  useEffect(() => {
+    hydrateSettings();
+  }, [hydrateSettings]);
 
   return (
     <>
@@ -34,6 +41,7 @@ function RootLayoutContent() {
         <Stack.Screen name="resetPassword" />
         <Stack.Screen name="(main)" />
       </Stack>
+      <BiometricLockOverlay isReady={isRouteResolved} />
       <AnimatedSplashScreen isReady={isRouteResolved} />
     </>
   );

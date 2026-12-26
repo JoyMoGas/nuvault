@@ -1,28 +1,45 @@
-// SearchBar.tsx
-import { StyleSheet, View, Pressable } from 'react-native';
-import React from 'react';
-import { theme } from '@/constants/theme';
-import Icon from '@/assets/icons/icons';
-import Input from './Input';
+import Feather from "@expo/vector-icons/Feather";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import React from "react";
+import { Pressable, TextInput, View } from "react-native";
 
 interface SearchBarProps {
   value: string;
   onChangeText: (value: string) => void;
+  placeholder?: string;
 }
 
-const SearchBar: React.FC<SearchBarProps> = ({ value, onChangeText }) => {
+const SearchBar: React.FC<SearchBarProps> = ({
+  value,
+  onChangeText,
+  placeholder = "Search by service or username",
+}) => {
   return (
-    <View style={styles.container}>
-      <Input
+    <View className="h-[50px] w-full flex-row items-center rounded-full border border-neutral-200 bg-white px-4">
+      <Feather name="search" size={18} color="#737373" />
+
+      <TextInput
+        className="ml-3 h-full flex-1 text-[15px] text-neutral-800"
+        style={{ textAlignVertical: "center", includeFontPadding: false }}
         value={value}
         onChangeText={onChangeText}
-        placeholder="Enter to search"
-        icon={<Icon name="search" size={22} />}
+        placeholder={placeholder}
+        placeholderTextColor="#737373"
+        returnKeyType="search"
+        autoCorrect={false}
+        autoCapitalize="none"
+        clearButtonMode="never"
       />
 
       {value.length > 0 && (
-        <Pressable style={styles.clearButton} onPress={() => onChangeText('')}>
-          <Icon name="delete" size={22} color={theme.colors.darkGray} />
+        <Pressable
+          onPress={() => onChangeText("")}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Clear search"
+          className="ml-2 active:opacity-60 rounded-full"
+        >
+          <Ionicons name="close-circle" size={19} color="#A3A3A3" />
         </Pressable>
       )}
     </View>
@@ -30,14 +47,3 @@ const SearchBar: React.FC<SearchBarProps> = ({ value, onChangeText }) => {
 };
 
 export default SearchBar;
-
-const styles = StyleSheet.create({
-  container: {
-    position: 'relative',
-    justifyContent: 'center',
-  },
-  clearButton: {
-    position: 'absolute',
-    right: 10,
-  },
-});

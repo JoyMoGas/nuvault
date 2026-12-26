@@ -4,9 +4,10 @@ import { Session, User } from "@supabase/supabase-js";
 import React, { createContext, ReactNode, useContext, useEffect, useState } from "react";
 
 interface AuthContextType {
-  user: User | null;
+  user: (User & { username?: string; full_name?: string }) | null;
   session: Session | null;
   authInitialized: boolean;
+  setUserData: (data: Record<string, any>) => void;
   logout: () => Promise<void>;
 }
 
@@ -153,15 +154,31 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     };
   }, [user?.id]);
 
+  const setUserData = (data: Record<string, any>) => {
+    setUser((current) =>
+      current
+        ? {
+            ...current,
+            ...data,
+            user_metadata: {
+              ...current.user_metadata,
+              ...(data.user_metadata || {}),
+            },
+          }
+        : null,
+    );
+  };
+
   const logout = async () => {
     await supabase.auth.signOut();
   };
-  
-  const value = { 
-    user, 
-    session, 
+
+  const value = {
+    user,
+    session,
     authInitialized,
-    logout 
+    setUserData,
+    logout,
   };
 
   return (

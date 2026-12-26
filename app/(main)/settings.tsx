@@ -1,243 +1,290 @@
-import { supabase } from "@/app/supabase";
-import Icon from "@/assets/icons/icons";
-import BackButton from "@/components/BackButton";
 import CustomModal from "@/components/CustomModal";
+import FadeSlideIn from "@/components/FadeSlideIn";
 import ScreenWrapper from "@/components/ScreenWrapper";
 import { theme } from "@/constants/theme";
 import { useAuth } from "@/contexts/authContext";
-import { hp, wp } from "@/helpers/common";
-import { deleteUserAccount, updateUser } from "@/services/userService";
+import {
+  authenticateForAction,
+  BiometricCapability,
+  getBiometricCapability,
+} from "@/services/biometricService";
+import { useNotificationsStore } from "@/store/notificationsStore";
+import { useSettingsStore } from "@/store/settingsStore";
+import Feather from "@expo/vector-icons/Feather";
+import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import React, { useEffect, useState } from "react";
-import {
-    ActivityIndicator,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Switch,
-    Text,
-    TextInput,
-    View,
-} from "react-native";
+import { Animated, Pressable, ScrollView, Text, View } from "react-native";
 
-const Settings = () => {
-  const { user, setUserData } = useAuth();
-  const [username, setUsername] = useState(user?.username || "");
-  const [isEditing, setIsEditing] = useState(false);
-  const [notificationsEnabled, setNotificationsEnabled] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
+interface SettingToggleProps {
+  value: boolean;
+  onToggle: () => void;
+}
 
-  // ✅ GESTIÓN DE MODALES: Un único estado para controlar todos los modales.
-  // Cuando es 'null', no hay modal. Cuando tiene un objeto, se muestra el modal con esa configuración.
+const SettingToggle: React.FC<SettingToggleProps> = ({ value, onToggle }) => {
+  const [anim] = useState(() => new Animated.Value(value ? 1 : 0));
+
+  useEffect(() => {
+    Animated.spring(anim, {
+      toValue: value ? 1 : 0,
+      damping: 20,
+      stiffness: 260,
+      mass: 0.75,
+      useNativeDriver: true,
+    }).start();
+  }, [value, anim]);
+
+  const thumbTranslateX = anim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [3, 25],
+  });
+
+  return (
+    <Pressable
+      onPress={onToggle}
+      hitSlop={8}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: value }}
+      style={{
+        width: 50,
+        height: 28,
+        borderRadius: 14,
+        backgroundColor: value ? "#262626" : "#CFCFCF",
+        justifyContent: "center",
+      }}
+    >
+      <Animated.View
+        style={{
+          width: 22,
+          height: 22,
+          borderRadius: 11,
+          backgroundColor: "#FFFFFF",
+          transform: [{ translateX: thumbTranslateX }],
+          elevation: 2,
+          shadowColor: "#000",
+          shadowOpacity: 0.14,
+          shadowRadius: 2,
+          shadowOffset: { width: 0, height: 1 },
+        }}
+      />
+    </Pressable>
+  );
+};
+
+interface SettingCardProps {
+  title: string;
+  description: string;
+  value: boolean;
+  onToggle: () => void;
+}
+
+const SettingCard: React.FC<SettingCardProps> = ({
+  title,
+  description,
+  value,
+  onToggle,
+}) => (
+  <Pressable
+    onPress={onToggle}
+    className="flex-row items-center justify-between border border-neutral-200 bg-white px-5 py-4 active:bg-neutral-50"
+    style={{ borderRadius: 28 }}
+  >
+    <View className="flex-1 pr-4">
+      <Text className="text-[16px] font-bold text-[#1E1E1E]">{title}</Text>
+      <Text className="mt-1 text-[13.5px] leading-[19px] text-neutral-500">
+        {description}
+      </Text>
+    </View>
+    <SettingToggle value={value} onToggle={onToggle} />
+  </Pressable>
+);
+
+export default function SettingsScreen() {
+  const router = useRouter();
+  const { user } = useAuth();
+
+  const hidePasswordsByDefault = useSettingsStore(
+    (state) => state.hidePasswordsByDefault,
+  );
+  const alertReusedPasswords = useSettingsStore(
+    (state) => state.alertReusedPasswords,
+  );
+  const requireBiometrics = useSettingsStore(
+    (state) => state.requireBiometrics,
+  );
+  const setHidePasswordsByDefault = useSettingsStore(
+    (state) => state.setHidePasswordsByDefault,
+  );
+  const setAlertReusedPasswords = useSettingsStore(
+    (state) => state.setAlertReusedPasswords,
+  );
+  const setRequireBiometrics = useSettingsStore(
+    (state) => state.setRequireBiometrics,
+  );
+  const syncSecurityNotifications = useNotificationsStore(
+    (state) => state.syncSecurityNotifications,
+  );
+
+  const [capability, setCapability] = useState<BiometricCapability>({
+    hasHardware: false,
+    isEnrolled: false,
+    label: "Fingerprint or Face ID",
+  });
   const [modalConfig, setModalConfig] = useState<any>(null);
 
-  const router = useRouter();
-
-  // --- LOGOUT ---
-  const handleLogout = () => {
-    setModalConfig({
-      iconName: "logOut",
-      iconColor: theme.colors.red,
-      title: "Confirm Logout",
-      description: "Are you sure you want to log out?",
-      primaryButtonTitle: "Logout",
-      onPrimaryButtonPress: confirmLogout,
-      primaryButtonColor: theme.colors.red,
-      secondaryButtonTitle: "Cancel",
-    });
-  };
-
-  const onLogout = async () => {
-    const { error } = await supabase.auth.signOut();
-    if (error) {
-      setModalConfig({
-        iconName: "error",
-        iconColor: theme.colors.red,
-        title: "Error",
-        description: "An error occurred while signing out. Please try again.",
-        primaryButtonTitle: "OK",
-      });
-    }
-  };
-
-  const confirmLogout = () => {
-    setModalConfig(null); // Cierra el modal de confirmación
-    onLogout();
-  };
-
-  // --- USERNAME ---
   useEffect(() => {
-    if (user?.username) {
-      setUsername(user.username);
-    }
-  }, [user]);
+    getBiometricCapability().then(setCapability);
+  }, []);
 
-  const handleUpdateUsername = async () => {
-    if (username.trim() === "") {
+  const handleToggleHidePasswords = async () => {
+    Haptics.selectionAsync().catch(() => {});
+    await setHidePasswordsByDefault(!hidePasswordsByDefault);
+  };
+
+  const handleToggleReusedAlerts = async () => {
+    Haptics.selectionAsync().catch(() => {});
+    const nextValue = !alertReusedPasswords;
+    await setAlertReusedPasswords(nextValue);
+    if (user?.id) {
+      syncSecurityNotifications(user.id);
+    }
+  };
+
+  const handleToggleBiometrics = async () => {
+    const nextValue = !requireBiometrics;
+
+    const currentCapability = await getBiometricCapability();
+    setCapability(currentCapability);
+
+    if (nextValue && (!currentCapability.hasHardware || !currentCapability.isEnrolled)) {
       setModalConfig({
-        iconName: "error",
-        iconColor: theme.colors.red,
-        title: "Error",
-        description: "Username cannot be empty.",
+        iconName: "lock",
+        iconColor: theme.colors.primaryDark,
+        title: "Biometrics Not Set Up",
+        description:
+          "Please set up Fingerprint, Face ID, or a screen lock in your device settings to enable biometric protection.",
         primaryButtonTitle: "OK",
       });
       return;
     }
 
-    const res = await updateUser(user.id, { username: username.trim() });
-    if (res.success) {
-      setUserData({ username: username.trim() });
-      setIsEditing(false);
-    } else {
-      setModalConfig({
-        iconName: "error",
-        iconColor: theme.colors.red,
-        title: "Error",
-        description: "Could not update username. Please try again.",
-        primaryButtonTitle: "OK",
-      });
-    }
-  };
+    const authResult = await authenticateForAction(
+      nextValue
+        ? "Confirm your identity to enable biometric protection"
+        : "Confirm your identity to turn off biometric protection",
+      { forcePrompt: true },
+    );
 
-  // --- DELETE ACCOUNT ---
-  const handleDeleteAccount = () => {
-    setModalConfig({
-      iconName: "delete",
-      iconColor: theme.colors.red,
-      title: "Confirm Deletion",
-      description: "This action is irreversible and will permanently delete all your data. Are you sure?",
-      primaryButtonTitle: "Delete",
-      onPrimaryButtonPress: executeDelete,
-      primaryButtonColor: theme.colors.red,
-      secondaryButtonTitle: "Cancel",
-    });
-  };
-
-  const executeDelete = async () => {
-    setModalConfig(null); // Cierra el modal de confirmación
-    setIsDeleting(true);
-    try {
-      const result = await deleteUserAccount(user?.id);
-      if (result.success) {
-        setModalConfig({
-          iconName: "check",
-          iconColor: theme.colors.green,
-          title: "Success",
-          description: "Your account has been completely deleted.",
-          primaryButtonTitle: "OK",
-          // La acción del botón OK es opcional ya que el usuario será deslogueado por el trigger de Supabase.
-          // Si quisieras redirigir manualmente, lo harías aquí.
-        });
-      } else {
-        setModalConfig({
-          iconName: "error",
-          iconColor: theme.colors.red,
-          title: "Error",
-          description: result.msg || "Could not delete account. Please try again.",
-          primaryButtonTitle: "OK",
-        });
-      }
-    } catch (error) {
-      setModalConfig({
-        iconName: "error",
-        iconColor: theme.colors.red,
-        title: "Error",
-        description: "An unexpected error occurred. Please try again.",
-        primaryButtonTitle: "OK",
-      });
-    } finally {
-      setIsDeleting(false);
+    if (!authResult.success) {
+      return;
     }
+
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+      () => {},
+    );
+    await setRequireBiometrics(nextValue);
   };
 
   return (
     <ScreenWrapper bg={theme.colors.light}>
       <StatusBar style="dark" />
-      <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: hp(5) }}>
-        {/* Tu JSX para la UI se queda igual */}
-        <View style={styles.header}>
-          <BackButton size={30} />
-          <Text style={styles.headerTitle}>Settings</Text>
+      <ScrollView
+        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 48 }}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Back Button */}
+        <View className="flex-row items-center pt-1">
+          <Pressable
+            onPress={() => router.back()}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            className="h-10 w-10 items-center justify-center border border-neutral-200 bg-white active:opacity-75"
+            style={{ borderRadius: 20 }}
+          >
+            <Feather name="arrow-left" size={19} color="#1E1E1E" />
+          </Pressable>
         </View>
 
-        {/* Account Section */}
-        <Text style={styles.sectionTitle}>Account</Text>
-        <View style={styles.inputContainer}>
-          <View style={styles.usernameRow}>
-            <Icon name="user" size={20} color={theme.colors.darkGray} style={styles.icon}/>
-            {isEditing ? (
-              <TextInput style={styles.input} value={username} onChangeText={setUsername} onEndEditing={handleUpdateUsername} autoFocus />
-            ) : (
-              <Text style={styles.infoText}>{username}</Text>
-            )}
-            <Pressable onPress={() => setIsEditing(!isEditing)} style={styles.editIcon}>
-              <Icon name={isEditing ? "correct" : "fullEdit"} size={20} color={theme.colors.darkGray}/>
-            </Pressable>
+        {/* Header */}
+        <FadeSlideIn offsetY={-10} duration={340} delay={20}>
+          <View className="mt-5">
+            <Text className="text-[34px] font-extrabold tracking-tight text-[#1E1E1E]">
+              Settings
+            </Text>
+            <Text className="mt-2 text-[15px] leading-[22px] text-neutral-500">
+              Adjust how your vault behaves on this device.
+            </Text>
           </View>
+        </FadeSlideIn>
+
+        {/* Settings Pill Cards */}
+        <View className="mt-7 gap-3.5">
+          <FadeSlideIn offsetY={-12} duration={340} delay={70}>
+            <SettingCard
+              title="Hide passwords by default"
+              description="Keys appear masked with dots until you choose to reveal them."
+              value={hidePasswordsByDefault}
+              onToggle={handleToggleHidePasswords}
+            />
+          </FadeSlideIn>
+
+          <FadeSlideIn offsetY={-12} duration={340} delay={120}>
+            <SettingCard
+              title="Alert on reused passwords"
+              description="We warn you when the same password is used on more than one service."
+              value={alertReusedPasswords}
+              onToggle={handleToggleReusedAlerts}
+            />
+          </FadeSlideIn>
+
+          <FadeSlideIn offsetY={-12} duration={340} delay={170}>
+            <SettingCard
+              title="Require fingerprint or Face ID"
+              description="Confirm your identity before opening your vault and for sensitive actions."
+              value={requireBiometrics}
+              onToggle={handleToggleBiometrics}
+            />
+          </FadeSlideIn>
         </View>
 
-        {/* Security Section */}
-        <Text style={styles.sectionTitle}>Security</Text>
-        <View style={styles.buttonContainer}>
-          <Pressable style={styles.button} onPress={() => router.push("/changePassword")}>
-            <Icon name="lock" size={20} color={theme.colors.darkGray} style={styles.buttonIcon}/>
-            <Text style={styles.buttonText}>Change Password</Text>
-          </Pressable>
-          <Pressable style={styles.button} onPress={handleLogout}>
-            <Icon name="logOut" size={20} color={theme.colors.red} style={styles.buttonIcon}/>
-            <Text style={[styles.buttonText, { color: theme.colors.red }]}>Logout</Text>
-          </Pressable>
-        </View>
-
-        {/* Notifications Section */}
-        <Text style={styles.sectionTitle}>Notifications</Text>
-        <View style={styles.notificationsContainer}>
-            <View style={styles.notificationsRow}>
-                <View style={styles.notificationsTextContainer}>
-                    <Icon name="bell" size={20} color={theme.colors.darkGray} style={styles.icon}/>
-                    <Text style={styles.infoText}>App Notifications</Text>
-                </View>
-                <Switch
-                    trackColor={{ false: theme.colors.darkGray, true: theme.colors.primary }}
-                    thumbColor={theme.colors.light}
-                    onValueChange={() => setNotificationsEnabled((prev) => !prev)}
-                    value={notificationsEnabled}
-                    style={styles.switch}
-                />
+        {/* Active Biometrics Info Card */}
+        {requireBiometrics && (
+          <FadeSlideIn offsetY={-8} duration={260} delay={40}>
+            <View
+              className="mt-5 flex-row items-start gap-3 bg-[#262626] px-5 py-4"
+              style={{ borderRadius: 24 }}
+            >
+              <View
+                className="mt-0.5 h-9 w-9 items-center justify-center bg-primary"
+                style={{ borderRadius: 18 }}
+              >
+                <Feather name="shield" size={18} color="#1E1E1E" />
+              </View>
+              <View className="flex-1">
+                <Text className="text-[14px] font-bold text-white">
+                  Protected with {capability.label}
+                </Text>
+                <Text className="mt-1 text-[13px] leading-[19px] text-neutral-300">
+                  Required when unlocking your vault, revealing or copying
+                  passwords, editing or deleting keys, and changing account
+                  security.
+                </Text>
+              </View>
             </View>
-        </View>
-        <Text style={styles.unavailableText}>
-            (This option is not available yet)
-        </Text>
-        
-        {/* Delete Account Section */}
-        <View style={styles.deleteSectionContainer}>
-          <Pressable style={styles.deleteButton} onPress={handleDeleteAccount} disabled={isDeleting}>
-            {isDeleting ? (
-              <ActivityIndicator color={theme.colors.light} />
-            ) : (
-              <Text style={styles.deleteButtonText}>Delete Account</Text>
-            )}
-          </Pressable>
-        </View>
+          </FadeSlideIn>
+        )}
       </ScrollView>
 
-      {/* ✅ MODAL ÚNICO Y DINÁMICO */}
       {modalConfig && (
         <CustomModal
           isVisible={!!modalConfig}
           onClose={() => setModalConfig(null)}
-          iconName={modalConfig.iconName}
-          iconColor={modalConfig.iconColor}
-          title={modalConfig.title}
-          description={modalConfig.description}
-          primaryButtonTitle={modalConfig.primaryButtonTitle}
+          {...modalConfig}
           onPrimaryButtonPress={
             modalConfig.onPrimaryButtonPress || (() => setModalConfig(null))
           }
-          primaryButtonColor={modalConfig.primaryButtonColor}
-          secondaryButtonTitle={modalConfig.secondaryButtonTitle}
           onSecondaryButtonPress={
             modalConfig.onSecondaryButtonPress || (() => setModalConfig(null))
           }
@@ -245,130 +292,4 @@ const Settings = () => {
       )}
     </ScreenWrapper>
   );
-};
-
-
-// ... Tus estilos se quedan exactamente igual
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    paddingHorizontal: wp(5),
-    paddingTop: hp(2),
-    backgroundColor: theme.colors.light,
-  },
-  sectionTitle: {
-    fontSize: hp(2.5),
-    fontWeight: theme.fonts.bold,
-    color: theme.colors.dark,
-    marginTop: hp(3),
-    marginBottom: hp(1.5),
-  },
-
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: hp(2),
-  },
-  headerTitle: {
-    fontSize: hp(3),
-    fontWeight: "bold",
-    color: theme.colors.dark,
-    textAlign: "center",
-    flex: 1,
-    marginLeft: -wp(7),
-  },
-  inputContainer: {
-    borderRadius: theme.radius.xl,
-    borderWidth: 1,
-    borderColor: theme.colors.gray,
-    paddingHorizontal: wp(4),
-    paddingVertical: hp(1),
-  },
-  usernameRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  icon: {
-    marginRight: wp(3),
-  },
-  input: {
-    flex: 1,
-    fontSize: theme.size.medium,
-    color: theme.colors.dark,
-    paddingVertical: hp(1),
-  },
-  infoText: {
-    flex: 1,
-    fontSize: theme.size.medium,
-    color: theme.colors.dark,
-    paddingVertical: hp(1),
-  },
-  editIcon: {
-    padding: 5,
-  },
-  buttonContainer: {
-    gap: hp(1.5),
-  },
-  button: {
-    flexDirection: 'row',
-    borderRadius: theme.radius.xl,
-    borderWidth: 1,
-    alignItems: "center",
-    borderColor: theme.colors.gray,
-    paddingHorizontal: wp(4),
-    paddingVertical: hp(2),
-  },
-  buttonIcon: {
-    marginRight: wp(3),
-  },
-  buttonText: {
-    fontSize: theme.size.medium,
-    fontWeight: theme.fonts.medium,
-    color: theme.colors.dark,
-  },
-  notificationsContainer: {
-    borderRadius: theme.radius.xl,
-    borderWidth: 1,
-    borderColor: theme.colors.gray,
-  },
-  notificationsRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: wp(4),
-    paddingVertical: hp(1.5),
-  },
-  notificationsTextContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    flex: 1,
-  },
-  switch: {
-    marginLeft: wp(2),
-  },
-  unavailableText: {
-    fontSize: theme.size.sm,
-    color: theme.colors.darkGray,
-    marginTop: hp(1),
-    textAlign: "center",
-  },
-  deleteSectionContainer: {
-    marginTop: hp(5),
-  },
-  deleteButton: {
-    backgroundColor: theme.colors.red,
-    padding: hp(1.5),
-    borderRadius: theme.radius.xl,
-    alignItems: "center",
-    opacity: 0.9,
-  },
-  deleteButtonText: {
-    fontSize: theme.size.medium,
-    fontWeight: theme.fonts.medium,
-    color: theme.colors.light,
-  },
-});
-
-
-export default Settings;
+}
