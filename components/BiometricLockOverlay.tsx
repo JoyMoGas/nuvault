@@ -1,4 +1,4 @@
-import AppIcon from "@/assets/images/icon.png";
+import AppIcon from "@/assets/images/NuvaultLogoNoBackground.png";
 import { theme } from "@/constants/theme";
 import { useAuth } from "@/contexts/authContext";
 import {

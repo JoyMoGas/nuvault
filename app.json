@@ -5,7 +5,7 @@
     "owner": "joymogas",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/images/NuvaultLogo.png",
     "scheme": "nuvault",
     "userInterfaceStyle": "automatic",
     "assetBundlePatterns": [
@@ -28,8 +28,8 @@
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/images/icon.png",
-        "backgroundColor": "#95A5A6"
+        "foregroundImage": "./assets/images/NuvaultLogoNoBackground.png",
+        "backgroundColor": "#1E2430"
       },
       "package": "com.nuvaultapp.nuvault",
       "permissions": [],
@@ -66,19 +66,19 @@
     "web": {
       "bundler": "metro",
       "output": "static",
-      "favicon": "./assets/images/icon.png"
+      "favicon": "./assets/images/NuvaultLogo.png"
     },
     "plugins": [
       "expo-router",
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/icon.png",
+          "image": "./assets/images/NuvaultLogoNoBackground.png",
           "imageWidth": 200,
           "resizeMode": "contain",
           "backgroundColor": "#2E2E2E",
           "dark": {
-            "image": "./assets/images/icon.png",
+            "image": "./assets/images/NuvaultLogoNoBackground.png",
             "backgroundColor": "#2E2E2E"
           }
         }

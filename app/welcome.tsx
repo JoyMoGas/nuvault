@@ -1,14 +1,12 @@
 import React from 'react';
 import { View, Text, Image, StyleSheet, Pressable } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter, Router } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import MaskedView from '@react-native-masked-view/masked-view';
 import ScreenWrapper from '@/components/ScreenWrapper';
 import { theme } from '@/constants/theme';
 import { hp, wp } from '@/helpers/common';
-import Logo from '@/assets/images/logo-text.svg';
-import PhoneImg from '@/assets/images/image.png';
+import Banner from '@/assets/images/Banner.svg';
+import NuvaultLogo from '@/assets/images/NuvaultLogoNoBackground.png';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Button from '@/components/Button';
 
@@ -31,26 +29,17 @@ const Welcome = () => {
       <StatusBar style="light" />
       <View style={styles.container}>
         <View style={styles.logoContainer}>
-          <Logo width={200} height={60} />
+          <Banner width={220} height={74} viewBox="60 102 190 64" />
         </View>
 
-        <MaskedView
-          pointerEvents="none"
-          style={styles.maskedViewContainer}
-          maskElement={
-            <LinearGradient
-              colors={['black', 'black', 'transparent']}
-              locations={[0, 0.1, 0.6]}
-              style={{ flex: 1 }}
-            />
-          }
-        >
+        <View pointerEvents="none" style={styles.heroLogoContainer}>
+          <View style={styles.heroGlow} />
           <Image
-            source={PhoneImg}
-            style={styles.phoneImage}
+            source={NuvaultLogo}
+            style={styles.heroLogoImage}
             resizeMode="contain"
           />
-        </MaskedView>
+        </View>
 
         <View
           style={[
@@ -105,17 +94,26 @@ const styles = StyleSheet.create({
     paddingTop: hp(6),
     zIndex: 2, // El logo debe estar por encima de todo
   },
-  // Este contenedor posiciona nuestro MaskedView
-  maskedViewContainer: {
+  heroLogoContainer: {
     position: 'absolute',
-    top: hp(15),
-    width: wp(90),
-    height: hp(70),
+    top: hp(18),
+    width: wp(70),
+    height: hp(30),
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  phoneImage: {
-    // La imagen debe llenar completamente su contenedor (el MaskedView)
-    width: '100%',
-    height: '100%',
+  heroGlow: {
+    position: 'absolute',
+    width: 200,
+    height: 200,
+    borderRadius: 100,
+    backgroundColor: 'rgba(255, 212, 0, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 212, 0, 0.18)',
+  },
+  heroLogoImage: {
+    width: 230,
+    height: 200,
   },
   infoContainer: {
     position: 'absolute',
