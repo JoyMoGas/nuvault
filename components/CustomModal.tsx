@@ -1,148 +1,239 @@
-// components/CustomModal.tsx
+import Icon, { IconName } from "@/assets/icons/icons";
+import { theme } from "@/constants/theme";
+import React, { useEffect, useState } from "react";
+import {
+  Animated,
+  Modal,
+  Pressable,
+  Text,
+  TouchableWithoutFeedback,
+  View,
+} from "react-native";
 
-import Icon, { IconName } from '@/assets/icons/icons';
-import { theme } from '@/constants/theme';
-import { hp, wp } from '@/helpers/common';
-import React from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-
-// Definimos las propiedades que nuestro modal aceptará
 interface CustomModalProps {
   isVisible: boolean;
   onClose: () => void;
-  iconName: IconName; // Nombre del ícono de tu set de íconos
+  iconName?: IconName;
   iconSize?: number;
   iconColor?: string;
   title: string;
   description: string;
-  primaryButtonTitle: string;
+  primaryButtonTitle?: string;
   onPrimaryButtonPress: () => void;
   primaryButtonColor?: string;
-  secondaryButtonTitle?: string; // Título del botón secundario (opcional)
-  onSecondaryButtonPress?: () => void; // Acción del botón secundario (opcional)
+  secondaryButtonTitle?: string;
+  onSecondaryButtonPress?: () => void;
   secondaryButtonColor?: string;
 }
+
+const isRedColor = (color?: string) => {
+  if (!color) return false;
+  const c = color.toLowerCase();
+  return (
+    c === theme.colors.red.toLowerCase() ||
+    c === "#ef4444" ||
+    c === "#dc2626" ||
+    c === "#ff3b30" ||
+    c === "#f87171" ||
+    c === "red"
+  );
+};
+
+const isGreenColor = (color?: string) => {
+  if (!color) return false;
+  const c = color.toLowerCase();
+  return (
+    c === "#22c55e" ||
+    c === "#16a34a" ||
+    c === "#10b981" ||
+    c === "green"
+  );
+};
+
+const isDarkColor = (color?: string) => {
+  if (!color) return false;
+  const c = color.toLowerCase();
+  return (
+    c === theme.colors.dark.toLowerCase() ||
+    c === "#1e1e1e" ||
+    c === "#262626" ||
+    c === "#2e2e2e" ||
+    c === "#000000"
+  );
+};
+
+const getIconBadgeStyle = (iconName: IconName, iconColor?: string) => {
+  if (
+    isRedColor(iconColor) ||
+    iconName === "delete" ||
+    iconName === "error" ||
+    iconName === "logOut"
+  ) {
+    return { bg: "#FEE2E2", tint: "#DC2626" };
+  }
+  if (isGreenColor(iconColor) || iconName === "correct") {
+    return { bg: "#DCFCE7", tint: "#16A34A" };
+  }
+  return { bg: "#FEF08A", tint: "#1E1E1E" };
+};
 
 const CustomModal: React.FC<CustomModalProps> = ({
   isVisible,
   onClose,
-  iconName,
-  iconSize = 40,
-  iconColor = theme.colors.primary,
+  iconName = "error",
+  iconSize = 26,
+  iconColor,
   title,
   description,
-  primaryButtonTitle,
+  primaryButtonTitle = "OK",
   onPrimaryButtonPress,
   primaryButtonColor = theme.colors.primary,
   secondaryButtonTitle,
   onSecondaryButtonPress,
-  secondaryButtonColor = theme.colors.darkGray,
 }) => {
+  const [fadeAnim] = useState(() => new Animated.Value(0));
+  const [scaleAnim] = useState(() => new Animated.Value(0.92));
+
+  useEffect(() => {
+    if (isVisible) {
+      fadeAnim.setValue(0);
+      scaleAnim.setValue(0.92);
+      Animated.parallel([
+        Animated.timing(fadeAnim, {
+          toValue: 1,
+          duration: 200,
+          useNativeDriver: true,
+        }),
+        Animated.spring(scaleAnim, {
+          toValue: 1,
+          damping: 22,
+          stiffness: 280,
+          mass: 0.85,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    }
+  }, [isVisible, fadeAnim, scaleAnim]);
+
+  const badge = getIconBadgeStyle(iconName, iconColor);
+  const resolvedPrimaryBg = isRedColor(primaryButtonColor)
+    ? "#EF4444"
+    : primaryButtonColor || theme.colors.primary;
+  const primaryTextColor =
+    isRedColor(primaryButtonColor) || isDarkColor(primaryButtonColor)
+      ? "#FFFFFF"
+      : "#1E1E1E";
+
+  const hasSecondary = Boolean(secondaryButtonTitle && onSecondaryButtonPress);
+
   return (
     <Modal
-      animationType="fade"
-      transparent={true}
+      animationType="none"
+      transparent
       visible={isVisible}
       onRequestClose={onClose}
+      statusBarTranslucent
     >
-      <View style={styles.centeredView}>
-        <View style={styles.modalView}>
-          {/* Icono */}
-          <View style={styles.iconContainer}>
-            <Icon name={iconName} size={iconSize} color={iconColor} />
-          </View>
-
-          {/* Título */}
-          <Text style={styles.modalTitle}>{title}</Text>
-          
-          {/* Descripción */}
-          <Text style={styles.modalText}>{description}</Text>
-
-          {/* Contenedor de Botones */}
-          <View style={styles.buttonContainer}>
-            {/* Botón Secundario (solo si existe) */}
-            {secondaryButtonTitle && onSecondaryButtonPress && (
-              <Pressable
-                style={[styles.button, { backgroundColor: secondaryButtonColor }]}
-                onPress={onSecondaryButtonPress}
-              >
-                <Text style={styles.textStyle}>{secondaryButtonTitle}</Text>
-              </Pressable>
-            )}
-
-            {/* Botón Primario */}
-            <Pressable
-              style={[styles.button, { backgroundColor: primaryButtonColor }]}
-              onPress={onPrimaryButtonPress}
+      <TouchableWithoutFeedback onPress={onClose}>
+        <Animated.View
+          style={{
+            flex: 1,
+            justifyContent: "center",
+            alignItems: "center",
+            backgroundColor: "rgba(18, 18, 18, 0.48)",
+            paddingHorizontal: 24,
+            opacity: fadeAnim,
+          }}
+        >
+          <TouchableWithoutFeedback>
+            <Animated.View
+              style={{
+                width: "100%",
+                maxWidth: 360,
+                backgroundColor: "#FFFFFF",
+                borderRadius: 28,
+                borderWidth: 1,
+                borderColor: "#ECECEC",
+                paddingHorizontal: 24,
+                paddingTop: 28,
+                paddingBottom: 22,
+                alignItems: "center",
+                shadowColor: "#000",
+                shadowOffset: { width: 0, height: 12 },
+                shadowOpacity: 0.16,
+                shadowRadius: 24,
+                elevation: 12,
+                transform: [{ scale: scaleAnim }],
+                opacity: fadeAnim,
+              }}
             >
-              <Text style={styles.textStyle}>{primaryButtonTitle}</Text>
-            </Pressable>
-          </View>
-        </View>
-      </View>
+              {/* Icon Badge */}
+              <View
+                className="mb-4 h-14 w-14 items-center justify-center"
+                style={{
+                  borderRadius: 28,
+                  backgroundColor: badge.bg,
+                }}
+              >
+                <Icon
+                  name={iconName}
+                  size={Math.min(iconSize, 28)}
+                  color={badge.tint}
+                />
+              </View>
+
+              {/* Title */}
+              <Text className="text-center text-[20px] font-extrabold tracking-tight text-[#1E1E1E]">
+                {title}
+              </Text>
+
+              {/* Description */}
+              <Text className="mt-2 text-center text-[14.5px] leading-[21px] text-neutral-500">
+                {description}
+              </Text>
+
+              {/* Actions */}
+              <View
+                className={`mt-6 w-full ${
+                  hasSecondary ? "flex-row gap-3" : ""
+                }`}
+              >
+                {hasSecondary && onSecondaryButtonPress && (
+                  <Pressable
+                    onPress={onSecondaryButtonPress}
+                    className="h-[48px] flex-1 items-center justify-center border border-neutral-200 bg-white active:bg-neutral-50"
+                    style={{ borderRadius: 24 }}
+                  >
+                    <Text className="text-[15px] font-semibold text-[#1E1E1E]">
+                      {secondaryButtonTitle}
+                    </Text>
+                  </Pressable>
+                )}
+
+                <Pressable
+                  onPress={onPrimaryButtonPress}
+                  className={`h-[48px] items-center justify-center active:opacity-85 ${
+                    hasSecondary ? "flex-1" : "w-full"
+                  }`}
+                  style={{
+                    borderRadius: 24,
+                    backgroundColor: resolvedPrimaryBg,
+                  }}
+                >
+                  <Text
+                    className="text-[15px] font-bold"
+                    style={{ color: primaryTextColor }}
+                  >
+                    {primaryButtonTitle}
+                  </Text>
+                </Pressable>
+              </View>
+            </Animated.View>
+          </TouchableWithoutFeedback>
+        </Animated.View>
+      </TouchableWithoutFeedback>
     </Modal>
   );
 };
-
-const styles = StyleSheet.create({
-  centeredView: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.5)', // Fondo semitransparente
-  },
-  modalView: {
-    margin: 20,
-    backgroundColor: 'white',
-    borderRadius: 20,
-    padding: 25,
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 5,
-    width: wp(85), // Ancho del 85% de la pantalla
-  },
-  iconContainer: {
-    marginBottom: 15,
-  },
-  modalTitle: {
-    fontSize: hp(2.5),
-    fontWeight: theme.fonts.bold,
-    marginBottom: 10,
-    textAlign: 'center',
-    color: theme.colors.dark,
-  },
-  modalText: {
-    fontSize: hp(1.8),
-    fontWeight: theme.fonts.medium,
-    marginBottom: 25,
-    textAlign: 'center',
-    color: theme.colors.darkGray,
-  },
-  buttonContainer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    width: '100%',
-    gap: 15,
-  },
-  button: {
-    borderRadius: theme.radius.xl,
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    elevation: 2,
-    flex: 1, // Para que los botones ocupen el espacio disponible
-  },
-  textStyle: {
-    color: 'white',
-    fontWeight: 'bold',
-    textAlign: 'center',
-    fontSize: hp(1.8),
-  },
-});
 
 export default CustomModal;

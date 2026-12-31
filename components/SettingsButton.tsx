@@ -1,3 +1,4 @@
+import { Skeleton } from "@/components/Skeleton";
 import { useAuth } from "@/contexts/authContext";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
@@ -6,11 +7,19 @@ import { Pressable, Text } from "react-native";
 
 interface SettingsButtonProps {
   username?: string;
+  loading?: boolean;
 }
 
-const SettingsButton: React.FC<SettingsButtonProps> = ({ username }) => {
+const SettingsButton: React.FC<SettingsButtonProps> = ({
+  username,
+  loading = false,
+}) => {
   const router = useRouter();
   const { user } = useAuth();
+
+  if (loading) {
+    return <Skeleton width={44} height={44} borderRadius={22} />;
+  }
 
   const displayName =
     user?.user_metadata?.full_name ||

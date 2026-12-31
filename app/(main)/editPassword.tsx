@@ -1,91 +1,209 @@
-import {
-  StyleSheet,
-  Text,
-  View,
-  ScrollView,
-  Switch,
-  Modal,
-  TouchableOpacity,
-  FlatList,
-  TouchableWithoutFeedback,
-  ActivityIndicator,
-} from "react-native";
-import React, { useState, useEffect } from "react";
-import { useRouter, useLocalSearchParams } from "expo-router";
-import { hp, wp } from "@/helpers/common";
-import { theme } from "@/constants/theme";
+import Icon, { IconName } from "@/assets/icons/icons";
+import CustomModal from "@/components/CustomModal";
+import FadeSlideIn from "@/components/FadeSlideIn";
 import ScreenWrapper from "@/components/ScreenWrapper";
-import { StatusBar } from "expo-status-bar";
-import BackButton from "@/components/BackButton";
-import Input from "@/components/Input";
-import Icon from "@/assets/icons/icons";
-import Button from "@/components/Button";
+import { FormSkeleton } from "@/components/Skeleton";
+import SuccessModal from "@/components/SuccessModal";
+import { theme } from "@/constants/theme";
+import { useAuth } from "@/contexts/authContext";
 import {
   calculatePasswordStrength,
   StrengthLevel,
 } from "@/helpers/calculatePasswordStrength";
+import { generatePassword } from "@/helpers/passwordGenerator";
+import { authenticateForAction } from "@/services/biometricService";
 import { getCategories } from "@/services/categoriesService";
-import { fetchVaultById, updateVaultEntry } from "@/services/vaultsService";
 import { EncryptionService } from "@/services/encryptionService";
-import SuccessModal from "@/components/SuccessModal";
-import CustomModal from "@/components/CustomModal";
+import {
+  checkIfServiceNameExists,
+  fetchVaultById,
+  updateVaultEntry,
+  Vault,
+} from "@/services/vaultsService";
+import Feather from "@expo/vector-icons/Feather";
+import * as Clipboard from "expo-clipboard";
+import * as Haptics from "expo-haptics";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Animated,
+  FlatList,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  TouchableWithoutFeedback,
+  View,
+} from "react-native";
 
 interface Category {
   id: string;
   name: string;
 }
 
-interface Vault {
-  id: string;
-  category_id: string;
-  service_name: string;
-  service_username: string;
-  encrypted_password?: string;
-  password?: string;
-  is_favorite?: boolean;
-  strength?: StrengthLevel;
-  strength_score?: number;
+const categoryIconsById: Record<number, IconName> = {
+  1: "email",
+  2: "socialMedia",
+  3: "shopping",
+  4: "bank",
+  5: "media",
+  6: "gaming",
+  7: "work",
+  8: "cloud",
+  9: "education",
+  10: "health",
+  11: "airplane",
+  12: "tools",
+  13: "news",
+  14: "bill",
+  15: "home",
+  16: "build",
+  17: "wifi",
+  18: "browser",
+  19: "mobile",
+  20: "other",
+};
+
+const getCategoryIconName = (categoryId?: string | number): IconName => {
+  const numericId =
+    typeof categoryId === "string" ? Number(categoryId) : categoryId;
+  return (numericId && categoryIconsById[numericId]) || "other";
+};
+
+const getStrengthConfig = (level?: StrengthLevel) => {
+  switch (level) {
+    case "Very Strong":
+      return { label: "Excellent", segments: 4, color: "#262626" };
+    case "Strong":
+      return { label: "Strong", segments: 3, color: "#262626" };
+    case "Medium":
+      return { label: "Medium", segments: 2, color: "#EAB308" };
+    case "Weak":
+      return { label: "Weak", segments: 1, color: "#F59E0B" };
+    case "Very Weak":
+      return { label: "Very Weak", segments: 1, color: "#EF4444" };
+    default:
+      return { label: "", segments: 0, color: "#E5E5E5" };
+  }
+};
+
+interface FavoriteToggleProps {
+  value: boolean;
+  onToggle: () => void;
 }
 
-enum FocusedField {
-  Service = "service",
-  Email = "email",
-  Password = "password",
+const FavoriteToggle: React.FC<FavoriteToggleProps> = ({ value, onToggle }) => {
+  const [anim] = useState(() => new Animated.Value(value ? 1 : 0));
+
+  useEffect(() => {
+    Animated.spring(anim, {
+      toValue: value ? 1 : 0,
+      damping: 20,
+      stiffness: 260,
+      mass: 0.75,
+      useNativeDriver: true,
+    }).start();
+  }, [value, anim]);
+
+  const thumbTranslateX = anim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [3, 25],
+  });
+
+  return (
+    <Pressable
+      onPress={onToggle}
+      hitSlop={8}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: value }}
+      style={{
+        width: 50,
+        height: 28,
+        borderRadius: 14,
+        backgroundColor: value ? "#262626" : "#CFCFCF",
+        justifyContent: "center",
+      }}
+    >
+      <Animated.View
+        style={{
+          width: 22,
+          height: 22,
+          borderRadius: 11,
+          backgroundColor: "#FFFFFF",
+          transform: [{ translateX: thumbTranslateX }],
+          elevation: 2,
+          shadowColor: "#000",
+          shadowOpacity: 0.14,
+          shadowRadius: 2,
+          shadowOffset: { width: 0, height: 1 },
+        }}
+      />
+    </Pressable>
+  );
+};
+
+interface FeedbackModalState {
+  visible: boolean;
+  message: string;
+  subtitle?: string;
+  navigateOnClose: boolean;
 }
 
 const EditPassword = () => {
   const router = useRouter();
-  const { vaultId } = useLocalSearchParams();
+  const { vaultId } = useLocalSearchParams<{ vaultId?: string }>();
+  const { user } = useAuth();
+  const displayName =
+    (user as { username?: string } | null)?.username || "there";
 
-  const [modalConfig, setModalConfig] = useState<any>(null);
   const [vaultEntry, setVaultEntry] = useState<Vault | null>(null);
+  const [originalServiceName, setOriginalServiceName] = useState("");
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>("");
-  const [passwordStrength, setPasswordStrength] = useState<{
-    level: StrengthLevel;
-    score: number;
-  } | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [favorite, setFavorite] = useState(false);
-  const [focusedInput, setFocusedInput] = useState<FocusedField | null>(null);
+  const [categorySearch, setCategorySearch] = useState("");
   const [isCategoryPickerVisible, setCategoryPickerVisible] = useState(false);
 
   const [serviceName, setServiceName] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [favorite, setFavorite] = useState(false);
   const [isPasswordModified, setIsPasswordModified] = useState(false);
-  const [showSuccessModal, setShowSuccessModal] = useState(false);
+
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [errors, setErrors] = useState({ serviceName: "", general: "" });
+  const [modalConfig, setModalConfig] = useState<any>(null);
+  const [feedbackModal, setFeedbackModal] = useState<FeedbackModalState>({
+    visible: false,
+    message: "",
+    navigateOnClose: false,
+  });
 
   useEffect(() => {
+    let active = true;
+
     const loadData = async () => {
-      if (!vaultId || typeof vaultId !== 'string') {
-        setModalConfig({
-          title: "Error",
-          description: "Invalid vault ID.",
-          primaryButtonTitle: "Go Home",
-          onPrimaryButtonPress: () => router.push("/home"),
-        });
+      if (!vaultId || typeof vaultId !== "string") {
+        if (active) {
+          setModalConfig({
+            iconName: "error",
+            iconColor: theme.colors.red,
+            title: "Invalid Entry",
+            description: "We couldn't identify the key you want to edit.",
+            primaryButtonTitle: "Go Home",
+            onPrimaryButtonPress: () => {
+              setModalConfig(null);
+              router.replace("/(main)/(tabs)/home");
+            },
+          });
+          setLoading(false);
+        }
         return;
       }
 
@@ -99,113 +217,245 @@ const EditPassword = () => {
           getCategories(),
         ]);
 
+        if (!active) return;
+
         if (vaultRes.success && vaultRes.data) {
           const entry = vaultRes.data;
           setVaultEntry(entry);
           setServiceName(entry.service_name || "");
+          setOriginalServiceName(entry.service_name || "");
           setUsername(entry.service_username || "");
-          
+
           let decryptedPassword = "";
           try {
             if (entry.encrypted_password) {
-              decryptedPassword = EncryptionService.decryptPassword(entry.encrypted_password);
+              decryptedPassword = EncryptionService.decryptPassword(
+                entry.encrypted_password,
+              );
             } else if (entry.password) {
               decryptedPassword = entry.password;
             }
           } catch (decryptError) {
             console.error("Error decrypting password:", decryptError);
             setModalConfig({
-              title: "Error",
-              description: "Could not decrypt the password.",
+              iconName: "error",
+              iconColor: theme.colors.red,
+              title: "Decryption Error",
+              description: "Could not decrypt the saved password.",
               primaryButtonTitle: "OK",
+              onPrimaryButtonPress: () => setModalConfig(null),
             });
           }
+
           setPassword(decryptedPassword);
           setSelectedCategory(entry.category_id?.toString() || "");
-          setFavorite(entry.is_favorite || false);
-          
-          if (decryptedPassword) {
-            setPasswordStrength(calculatePasswordStrength(decryptedPassword));
-          }
+          setFavorite(Boolean(entry.is_favorite));
         } else {
-          console.error("Failed to fetch vault entry:", vaultRes.msg);
           setModalConfig({
-            title: "Error",
+            iconName: "error",
+            iconColor: theme.colors.red,
+            title: "Couldn't Load Key",
             description: vaultRes.msg || "Failed to load entry data.",
             primaryButtonTitle: "Go Home",
-            onPrimaryButtonPress: () => router.push("/home"),
+            onPrimaryButtonPress: () => {
+              setModalConfig(null);
+              router.replace("/(main)/(tabs)/home");
+            },
           });
         }
 
         if (categoriesRes.success && categoriesRes.data) {
           setCategories(categoriesRes.data);
-        } else {
-          console.error("Failed to fetch categories:", categoriesRes.msg);
+        } else if (!categoriesRes.success) {
+          console.error("Failed to fetch categories:", categoriesRes.error);
           setCategories([]);
         }
       } catch (error) {
-        console.error("Error loading data:", error);
-        setModalConfig({
-          title: "Error",
-          description: "An unexpected error occurred while loading the data.",
-          primaryButtonTitle: "Go Home",
-          onPrimaryButtonPress: () => router.push("/home"),
-        });
+        console.error("Error loading edit data:", error);
+        if (active) {
+          setModalConfig({
+            iconName: "error",
+            iconColor: theme.colors.red,
+            title: "Unexpected Error",
+            description: "An unexpected error occurred while loading the key.",
+            primaryButtonTitle: "Go Home",
+            onPrimaryButtonPress: () => {
+              setModalConfig(null);
+              router.replace("/(main)/(tabs)/home");
+            },
+          });
+        }
       } finally {
-        setLoading(false);
+        if (active) {
+          setLoading(false);
+        }
       }
     };
 
     loadData();
+    return () => {
+      active = false;
+    };
   }, [vaultId, router]);
 
-  const handlePasswordChange = (value: string) => {
-    setPassword(value);
-    setIsPasswordModified(true);
-    if (value) {
-      setPasswordStrength(calculatePasswordStrength(value));
-    } else {
-      setPasswordStrength(null);
+  const passwordStrength = useMemo(
+    () => (password ? calculatePasswordStrength(password) : null),
+    [password],
+  );
+  const strengthConfig = getStrengthConfig(passwordStrength?.level);
+
+  const selectedCategoryObj = useMemo(
+    () => categories.find((cat) => String(cat.id) === String(selectedCategory)),
+    [categories, selectedCategory],
+  );
+
+  const filteredCategories = useMemo(() => {
+    if (!categorySearch.trim()) return categories;
+    const q = categorySearch.trim().toLowerCase();
+    return categories.filter((c) => c.name.toLowerCase().includes(q));
+  }, [categories, categorySearch]);
+
+  const clearErrors = () => {
+    if (errors.serviceName || errors.general) {
+      setErrors({ serviceName: "", general: "" });
     }
+  };
+
+  const handleServiceNameBlur = async () => {
+    const trimmed = serviceName.trim();
+    if (!trimmed || !user?.id) return;
+    if (trimmed.toLowerCase() === originalServiceName.trim().toLowerCase()) {
+      setErrors((prev) => ({ ...prev, serviceName: "" }));
+      return;
+    }
+
+    const exists = await checkIfServiceNameExists(trimmed);
+    if (exists) {
+      setErrors((prev) => ({
+        ...prev,
+        serviceName: "A service with this name already exists.",
+      }));
+    } else {
+      setErrors((prev) => ({ ...prev, serviceName: "" }));
+    }
+  };
+
+  const handleQuickGenerate = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    const generated = generatePassword({
+      length: 16,
+      includeUppercase: true,
+      includeLowercase: true,
+      includeNumbers: true,
+      includeSpecial: true,
+    });
+    setPassword(generated);
+    setIsPasswordModified(true);
+    setShowPassword(true);
+    clearErrors();
+  };
+
+  const handleTogglePasswordVisibility = async () => {
+    if (!showPassword) {
+      const auth = await authenticateForAction(
+        `Confirm your identity to view ${serviceName || "this key"}'s password`,
+      );
+      if (!auth.success) return;
+    }
+    setShowPassword((prev) => !prev);
+  };
+
+  const handleCopyPassword = async () => {
+    if (!password) return;
+    const auth = await authenticateForAction(
+      `Confirm your identity to copy ${serviceName || "this key"}'s password`,
+    );
+    if (!auth.success) return;
+
+    await Clipboard.setStringAsync(password);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    setFeedbackModal({
+      visible: true,
+      message: "Password copied to clipboard!",
+      navigateOnClose: false,
+    });
   };
 
   const handleCategorySelect = (categoryId: string) => {
-    setSelectedCategory(categoryId);
+    Haptics.selectionAsync().catch(() => {});
+    setSelectedCategory(String(categoryId));
     setCategoryPickerVisible(false);
+    setCategorySearch("");
+    clearErrors();
+  };
+
+  const handleCancel = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("/(main)/(tabs)/home");
+    }
+  };
+
+  const handleFeedbackModalClose = () => {
+    const shouldNavigate = feedbackModal.navigateOnClose;
+    setFeedbackModal((prev) => ({ ...prev, visible: false }));
+    if (shouldNavigate) {
+      router.replace("/(main)/(tabs)/home");
+    }
   };
 
   const handleUpdatePassword = async () => {
-    if (!serviceName || !username || !password || !selectedCategory) {
-      setModalConfig({ title: "Error", description: "Please fill all fields!" });
+    if (errors.serviceName) return;
+
+    setErrors((prev) => ({ ...prev, general: "" }));
+    if (
+      !serviceName.trim() ||
+      !username.trim() ||
+      !password ||
+      !selectedCategory
+    ) {
+      setErrors((prev) => ({
+        ...prev,
+        general: "Please fill in all fields and select a category.",
+      }));
       return;
     }
-    
+
     if (!vaultEntry) {
-      setModalConfig({ title: "Error", description: "No vault entry data available." });
+      setErrors((prev) => ({
+        ...prev,
+        general: "No vault entry data available.",
+      }));
       return;
     }
 
     setSaving(true);
     try {
+      const trimmedService = serviceName.trim();
+      if (
+        trimmedService.toLowerCase() !==
+        originalServiceName.trim().toLowerCase()
+      ) {
+        const exists = await checkIfServiceNameExists(trimmedService);
+        if (exists) {
+          setErrors((prev) => ({
+            ...prev,
+            serviceName: "A service with this name already exists.",
+          }));
+          return;
+        }
+      }
+
       if (!EncryptionService.isMasterKeySet()) {
-        setModalConfig({
-          title: "Security Setup Required",
-          description: "Please set up your master password first.",
-          primaryButtonTitle: "Setup",
-          onPrimaryButtonPress: () => { setModalConfig(null); router.push("/security-setup"); },
-          secondaryButtonTitle: "Cancel",
-          onSecondaryButtonPress: () => setModalConfig(null),
-        });
-        setSaving(false);
-        return;
+        EncryptionService.setTempMasterKey();
       }
 
       const strengthResult = calculatePasswordStrength(password);
-      
-      const updates: any = {
+      const updates: Partial<Vault> = {
         category_id: selectedCategory,
-        service_name: serviceName,
-        service_username: username,
+        service_name: trimmedService,
+        service_username: username.trim(),
         strength: strengthResult.level,
         strength_score: strengthResult.score,
         is_favorite: favorite,
@@ -216,213 +466,534 @@ const EditPassword = () => {
       }
 
       const result = await updateVaultEntry(vaultEntry.id, updates);
-      
-      setSaving(false);
-      
+
       if (result.success) {
-        setShowSuccessModal(true);
+        Haptics.notificationAsync(
+          Haptics.NotificationFeedbackType.Success,
+        ).catch(() => {});
+        setFeedbackModal({
+          visible: true,
+          message: "Key updated successfully!",
+          subtitle: "Your changes have been saved to your vault.",
+          navigateOnClose: true,
+        });
       } else {
-        setModalConfig({ title: "Error", description: result.msg || "Failed to update password." });
+        setErrors((prev) => ({
+          ...prev,
+          general: result.msg || "Failed to update password.",
+        }));
       }
     } catch (error) {
-      setSaving(false);
       console.error("Error updating password:", error);
-      setModalConfig({ title: "Error", description: "An unexpected error occurred." });
+      setErrors((prev) => ({
+        ...prev,
+        general: "An unexpected error occurred.",
+      }));
+    } finally {
+      setSaving(false);
     }
   };
 
-  const selectedCategoryName =
-    categories.find((cat) => cat.id === selectedCategory)?.name ||
-    "Select a Category";
-
   if (loading) {
     return (
-      <ScreenWrapper bg="#f8f8f8">
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={theme.colors.primary} />
-          <Text style={styles.loadingText}>Loading entry...</Text>
-        </View>
+      <ScreenWrapper bg={theme.colors.light}>
+        <StatusBar style="dark" />
+        <ScrollView
+          contentContainerStyle={{ paddingBottom: 48 }}
+          showsVerticalScrollIndicator={false}
+        >
+          <FormSkeleton />
+        </ScrollView>
       </ScreenWrapper>
     );
   }
 
-  const handleSuccessModalClose = () => {
-    setShowSuccessModal(false);
-    router.replace("/(main)/(tabs)/home");
-  };
-
   return (
-    <ScreenWrapper bg="#f8f8f8">
+    <ScreenWrapper bg={theme.colors.light}>
       <StatusBar style="dark" />
-      <ScrollView
-        contentContainerStyle={styles.container}
-        keyboardShouldPersistTaps="handled"
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        style={{ flex: 1 }}
       >
-        <View style={styles.header}>
-          <BackButton size={30} />
-          <Text style={styles.title}>Edit Password</Text>
-        </View>
-
-        <Text style={styles.sectionTitle}>Credentials</Text>
-
-        <Text style={styles.label}>Select Category</Text>
-        <TouchableOpacity
-          style={styles.pickerContainer}
-          onPress={() => setCategoryPickerVisible(true)}
+        <ScrollView
+          contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 48 }}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
         >
-          <Text
-            style={[styles.pickerText, !selectedCategory && { color: "grey" }]}
-          >
-            {selectedCategoryName}
-          </Text>
-          <Icon name="arrowDown" size={20} color="grey" />
-        </TouchableOpacity>
+          {/* Back Button */}
+          <View className="flex-row items-center justify-between pt-1">
+            <Pressable
+              onPress={handleCancel}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              className="h-10 w-10 items-center justify-center border border-neutral-200 bg-white active:opacity-75"
+              style={{ borderRadius: 20 }}
+            >
+              <Feather name="arrow-left" size={19} color="#1E1E1E" />
+            </Pressable>
+          </View>
 
-        <Modal
-          visible={isCategoryPickerVisible}
-          transparent={true}
-          animationType="fade"
-          onRequestClose={() => setCategoryPickerVisible(false)}
-        >
-          <TouchableWithoutFeedback
-            onPress={() => setCategoryPickerVisible(false)}
-          >
-            <View style={styles.modalOverlay}>
-              <TouchableWithoutFeedback>
-                <View style={styles.modalContent}>
-                  <View style={styles.modalHeader}>
-                    <Text style={styles.modalTitle}>Select a Category</Text>
-                    <TouchableOpacity
-                      onPress={() => setCategoryPickerVisible(false)}
-                    >
-                      <Icon name="close" color={theme.colors.primary} />
-                    </TouchableOpacity>
+          {/* Header */}
+          <FadeSlideIn offsetY={-10} duration={360} delay={20}>
+            <View className="mt-5">
+              <Text className="text-[34px] font-extrabold tracking-tight text-[#1E1E1E]">
+                Edit Key
+              </Text>
+              <Text className="mt-2 text-[15px] leading-[22px] text-neutral-500">
+                Update this account&apos;s credentials in your vault,{" "}
+                {displayName}.
+              </Text>
+            </View>
+          </FadeSlideIn>
+
+          {errors.general ? (
+            <View
+              className="mt-4 flex-row items-center gap-2 bg-red-50 px-4 py-3"
+              style={{ borderRadius: 16 }}
+            >
+              <Feather name="alert-circle" size={16} color="#DC2626" />
+              <Text className="flex-1 text-[13px] font-medium text-red-600">
+                {errors.general}
+              </Text>
+            </View>
+          ) : null}
+
+          {/* Form Fields */}
+          <FadeSlideIn offsetY={-12} duration={380} delay={80}>
+            {/* Service */}
+            <View className="mt-6">
+              <Text className="mb-2 text-[14px] font-semibold text-[#1E1E1E]">
+                Service
+              </Text>
+              <View
+                className="h-[52px] flex-row items-center border bg-white px-5"
+                style={{
+                  borderRadius: 26,
+                  borderColor: errors.serviceName ? "#EF4444" : "#E5E5E5",
+                }}
+              >
+                <TextInput
+                  className="h-full flex-1 text-[15px] text-[#1E1E1E]"
+                  style={{
+                    textAlignVertical: "center",
+                    includeFontPadding: false,
+                  }}
+                  placeholder="e.g. Netflix"
+                  placeholderTextColor="#8C8C8C"
+                  value={serviceName}
+                  onChangeText={(text) => {
+                    setServiceName(text);
+                    clearErrors();
+                  }}
+                  onBlur={handleServiceNameBlur}
+                  autoCapitalize="words"
+                />
+              </View>
+              {errors.serviceName ? (
+                <Text className="mt-1.5 pl-3 text-[13px] text-red-500">
+                  {errors.serviceName}
+                </Text>
+              ) : null}
+            </View>
+
+            {/* Username or email */}
+            <View className="mt-5">
+              <Text className="mb-2 text-[14px] font-semibold text-[#1E1E1E]">
+                Username or email
+              </Text>
+              <View
+                className="h-[52px] flex-row items-center border border-neutral-200 bg-white px-5"
+                style={{ borderRadius: 26 }}
+              >
+                <TextInput
+                  className="h-full flex-1 text-[15px] text-[#1E1E1E]"
+                  style={{
+                    textAlignVertical: "center",
+                    includeFontPadding: false,
+                  }}
+                  placeholder="you@email.com"
+                  placeholderTextColor="#8C8C8C"
+                  value={username}
+                  onChangeText={(text) => {
+                    setUsername(text);
+                    clearErrors();
+                  }}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="email-address"
+                />
+              </View>
+            </View>
+
+            {/* Password */}
+            <View className="mt-5">
+              <View className="mb-2 flex-row items-center justify-between">
+                <Text className="text-[14px] font-semibold text-[#1E1E1E]">
+                  Password
+                </Text>
+                <Pressable
+                  onPress={handleQuickGenerate}
+                  hitSlop={8}
+                  className="flex-row items-center gap-1 active:opacity-70"
+                >
+                  <Feather name="zap" size={13} color="#A16207" />
+                  <Text className="text-[13px] font-semibold text-[#A16207]">
+                    Auto-generate
+                  </Text>
+                </Pressable>
+              </View>
+
+              <View
+                className="h-[52px] flex-row items-center border border-neutral-200 bg-white px-5"
+                style={{ borderRadius: 26 }}
+              >
+                <TextInput
+                  className="h-full flex-1 text-[15px] text-[#1E1E1E]"
+                  style={{
+                    textAlignVertical: "center",
+                    includeFontPadding: false,
+                  }}
+                  placeholder="Enter password"
+                  placeholderTextColor="#8C8C8C"
+                  secureTextEntry={!showPassword}
+                  value={password}
+                  onChangeText={(text) => {
+                    setPassword(text);
+                    setIsPasswordModified(true);
+                    clearErrors();
+                  }}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+
+                <View className="ml-3 flex-row items-center gap-3.5">
+                  <Pressable
+                    onPress={handleCopyPassword}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Copy password"
+                    className="active:opacity-60"
+                  >
+                    <Feather name="copy" size={18} color="#525252" />
+                  </Pressable>
+
+                  <Pressable
+                    onPress={handleTogglePasswordVisibility}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      showPassword ? "Hide password" : "Show password"
+                    }
+                    className="active:opacity-60"
+                  >
+                    <Feather
+                      name={showPassword ? "eye-off" : "eye"}
+                      size={19}
+                      color="#525252"
+                    />
+                  </Pressable>
+                </View>
+              </View>
+
+              {passwordStrength && (
+                <View className="mt-3 px-1">
+                  <View className="flex-row items-center justify-between">
+                    <Text className="text-[12px] text-neutral-500">
+                      Strength
+                    </Text>
+                    <Text className="text-[12px] font-bold text-[#1E1E1E]">
+                      {strengthConfig.label}
+                    </Text>
                   </View>
-                  <FlatList
-                    data={categories}
-                    keyExtractor={(item) => item.id}
-                    renderItem={({ item }) => (
-                      <TouchableOpacity
-                        style={styles.categoryItem}
-                        onPress={() => handleCategorySelect(item.id)}
-                      >
-                        <Text style={styles.categoryItemText}>{item.name}</Text>
-                      </TouchableOpacity>
+                  <View className="mt-1.5 flex-row gap-1.5">
+                    {[0, 1, 2, 3].map((idx) => (
+                      <View
+                        key={idx}
+                        className="h-[5px] flex-1"
+                        style={{
+                          borderRadius: 999,
+                          backgroundColor:
+                            idx < strengthConfig.segments
+                              ? strengthConfig.color
+                              : "#E5E5E5",
+                        }}
+                      />
+                    ))}
+                  </View>
+                </View>
+              )}
+            </View>
+
+            {/* Category Picker */}
+            <View className="mt-5">
+              <Text className="mb-2 text-[14px] font-semibold text-[#1E1E1E]">
+                Category
+              </Text>
+              <Pressable
+                onPress={() => setCategoryPickerVisible(true)}
+                className="h-[54px] flex-row items-center justify-between border border-neutral-200 bg-white px-4 active:bg-neutral-50"
+                style={{ borderRadius: 27 }}
+              >
+                <View className="flex-row items-center gap-3">
+                  <View
+                    className="h-9 w-9 items-center justify-center"
+                    style={{
+                      borderRadius: 18,
+                      backgroundColor: selectedCategoryObj
+                        ? theme.colors.primary
+                        : "#F3F3F3",
+                    }}
+                  >
+                    {selectedCategoryObj ? (
+                      <Icon
+                        name={getCategoryIconName(selectedCategoryObj.id)}
+                        size={18}
+                        color="#1E1E1E"
+                      />
+                    ) : (
+                      <Feather name="grid" size={16} color="#737373" />
                     )}
+                  </View>
+                  <Text
+                    className={`text-[15px] ${
+                      selectedCategoryObj
+                        ? "font-semibold text-[#1E1E1E]"
+                        : "text-neutral-500"
+                    }`}
+                  >
+                    {selectedCategoryObj?.name || "Select a category"}
+                  </Text>
+                </View>
+                <Feather name="chevron-down" size={19} color="#737373" />
+              </Pressable>
+            </View>
+
+            {/* Favorite Pill Card */}
+            <Pressable
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                setFavorite((prev) => !prev);
+              }}
+              className="mt-6 flex-row items-center justify-between border border-neutral-200 bg-white px-5 py-3.5 active:bg-neutral-50"
+              style={{ borderRadius: 26 }}
+            >
+              <View className="flex-1 pr-3">
+                <Text className="text-[16px] font-semibold text-[#1E1E1E]">
+                  Mark as favorite
+                </Text>
+                <Text className="mt-0.5 text-[13px] text-neutral-500">
+                  Appears in the Favorites filter
+                </Text>
+              </View>
+              <FavoriteToggle
+                value={favorite}
+                onToggle={() => {
+                  Haptics.selectionAsync().catch(() => {});
+                  setFavorite((prev) => !prev);
+                }}
+              />
+            </Pressable>
+
+            {/* Primary & Secondary Actions */}
+            <View className="mt-7 gap-3">
+              <Pressable
+                onPress={handleUpdatePassword}
+                disabled={saving}
+                className="h-[52px] w-full items-center justify-center bg-primary active:opacity-85"
+                style={{ borderRadius: 26, opacity: saving ? 0.75 : 1 }}
+              >
+                {saving ? (
+                  <ActivityIndicator color="#1E1E1E" />
+                ) : (
+                  <Text className="text-[15px] font-bold text-[#1E1E1E]">
+                    Save changes
+                  </Text>
+                )}
+              </Pressable>
+
+              <Pressable
+                onPress={handleCancel}
+                disabled={saving}
+                className="h-[52px] w-full items-center justify-center border border-neutral-200 bg-white active:bg-neutral-50"
+                style={{ borderRadius: 26 }}
+              >
+                <Text className="text-[15px] font-semibold text-[#1E1E1E]">
+                  Cancel
+                </Text>
+              </Pressable>
+            </View>
+          </FadeSlideIn>
+        </ScrollView>
+      </KeyboardAvoidingView>
+
+      {/* Visual Searchable Category Picker Bottom Sheet */}
+      <Modal
+        visible={isCategoryPickerVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          setCategoryPickerVisible(false);
+          setCategorySearch("");
+        }}
+      >
+        <TouchableWithoutFeedback
+          onPress={() => {
+            setCategoryPickerVisible(false);
+            setCategorySearch("");
+          }}
+        >
+          <View className="flex-1 justify-end bg-black/50">
+            <TouchableWithoutFeedback>
+              <View
+                className="max-h-[75%] bg-white px-5 pb-6 pt-4"
+                style={{
+                  borderTopLeftRadius: 30,
+                  borderTopRightRadius: 30,
+                }}
+              >
+                <View className="mb-4 items-center">
+                  <View
+                    className="h-1 w-10 bg-neutral-300"
+                    style={{ borderRadius: 999 }}
                   />
                 </View>
-              </TouchableWithoutFeedback>
-            </View>
-          </TouchableWithoutFeedback>
-        </Modal>
 
-        <Text style={styles.label}>Service Name</Text>
-        <Input
-          icon={<Icon name="service" size={26} />}
-          placeholder="e.g., Google, Facebook, etc."
-          value={serviceName}
-          onChangeText={setServiceName}
-          containerStyle={
-            focusedInput === FocusedField.Service ? styles.focusedInput : null
-          }
-          onFocus={() => setFocusedInput(FocusedField.Service)}
-          onBlur={() => setFocusedInput(null)}
-        />
+                <View className="flex-row items-center justify-between">
+                  <View>
+                    <Text className="text-[20px] font-extrabold text-[#1E1E1E]">
+                      Select Category
+                    </Text>
+                    <Text className="mt-0.5 text-[13px] text-neutral-500">
+                      Organize your key with an icon
+                    </Text>
+                  </View>
+                  <Pressable
+                    onPress={() => {
+                      setCategoryPickerVisible(false);
+                      setCategorySearch("");
+                    }}
+                    hitSlop={10}
+                    className="h-9 w-9 items-center justify-center bg-neutral-100 active:opacity-70"
+                    style={{ borderRadius: 18 }}
+                  >
+                    <Feather name="x" size={18} color="#1E1E1E" />
+                  </Pressable>
+                </View>
 
-        <Text style={styles.label}>Email or Username</Text>
-        <Input
-          icon={<Icon name="user" size={26} />}
-          placeholder="e.g., your_username"
-          value={username}
-          onChangeText={setUsername}
-          containerStyle={
-            focusedInput === FocusedField.Email ? styles.focusedInput : null
-          }
-          onFocus={() => setFocusedInput(FocusedField.Email)}
-          onBlur={() => setFocusedInput(null)}
-        />
+                {/* Category Search Bar */}
+                <View
+                  className="mt-4 h-[46px] flex-row items-center border border-neutral-200 bg-[#F7F7F7] px-4"
+                  style={{ borderRadius: 23 }}
+                >
+                  <Feather name="search" size={16} color="#737373" />
+                  <TextInput
+                    className="ml-2.5 h-full flex-1 text-[14px] text-[#1E1E1E]"
+                    style={{
+                      textAlignVertical: "center",
+                      includeFontPadding: false,
+                    }}
+                    placeholder="Search categories..."
+                    placeholderTextColor="#737373"
+                    value={categorySearch}
+                    onChangeText={setCategorySearch}
+                    autoCorrect={false}
+                  />
+                  {categorySearch.length > 0 && (
+                    <Pressable
+                      onPress={() => setCategorySearch("")}
+                      hitSlop={8}
+                    >
+                      <Feather name="x-circle" size={16} color="#A3A3A3" />
+                    </Pressable>
+                  )}
+                </View>
 
-        <Text style={styles.label}>Password</Text>
-        <Input
-          icon={<Icon name="lock" size={26} />}
-          placeholder="Enter password"
-          secureTextEntry
-          value={password}
-          onChangeText={handlePasswordChange}
-          containerStyle={
-            focusedInput === FocusedField.Password ? styles.focusedInput : null
-          }
-          onFocus={() => setFocusedInput(FocusedField.Password)}
-          onBlur={() => setFocusedInput(null)}
-        />
-
-        {passwordStrength && (
-          <View style={styles.strengthContainer}>
-            <Text
-              style={[
-                styles.strengthText,
-                { color: getColorForStrength(passwordStrength.level) },
-              ]}
-            >
-              Strength: {passwordStrength.level}
-            </Text>
-            <View style={styles.strengthBar}>
-              <View
-                style={[
-                  styles.strengthFill,
-                  {
-                    width: `${(passwordStrength.score / 5) * 100}%`,
-                    backgroundColor: getColorForStrength(
-                      passwordStrength.level,
-                    ),
-                  },
-                ]}
-              />
-            </View>
+                <FlatList
+                  data={filteredCategories}
+                  keyExtractor={(item) => String(item.id)}
+                  numColumns={2}
+                  showsVerticalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                  columnWrapperStyle={{ gap: 10 }}
+                  contentContainerStyle={{
+                    paddingTop: 14,
+                    paddingBottom: 16,
+                    gap: 10,
+                  }}
+                  ListEmptyComponent={
+                    <Text className="py-8 text-center text-[14px] text-neutral-500">
+                      No matching categories found.
+                    </Text>
+                  }
+                  renderItem={({ item }) => {
+                    const isSelected =
+                      String(item.id) === String(selectedCategory);
+                    return (
+                      <Pressable
+                        onPress={() => handleCategorySelect(item.id)}
+                        className="flex-1 flex-row items-center gap-2.5 border px-3 py-2.5 active:opacity-80"
+                        style={{
+                          borderRadius: 22,
+                          backgroundColor: isSelected
+                            ? theme.colors.primary
+                            : "#FFFFFF",
+                          borderColor: isSelected ? "#1E1E1E" : "#E5E5E5",
+                        }}
+                      >
+                        <View
+                          className="h-8 w-8 items-center justify-center"
+                          style={{
+                            borderRadius: 16,
+                            backgroundColor: isSelected
+                              ? "rgba(30, 30, 30, 0.1)"
+                              : "#F3F3F3",
+                          }}
+                        >
+                          <Icon
+                            name={getCategoryIconName(item.id)}
+                            size={16}
+                            color="#1E1E1E"
+                          />
+                        </View>
+                        <Text
+                          className={`flex-1 text-[13px] ${
+                            isSelected
+                              ? "font-bold text-[#1E1E1E]"
+                              : "font-medium text-[#1E1E1E]"
+                          }`}
+                          numberOfLines={1}
+                        >
+                          {item.name}
+                        </Text>
+                      </Pressable>
+                    );
+                  }}
+                />
+              </View>
+            </TouchableWithoutFeedback>
           </View>
-        )}
-
-        <View style={styles.favoriteContainer}>
-          <Text style={styles.label}>Add to Favorites</Text>
-          <Switch
-            trackColor={{ false: "#767577", true: "#FFD700" }}
-            thumbColor={"#f4f3f4"}
-            onValueChange={setFavorite}
-            value={favorite}
-          />
-        </View>
-
-        <Button
-          title="Save Changes"
-          loading={saving}
-          onPress={handleUpdatePassword}
-          buttonStyle={styles.mainButton}
-          textStyle={styles.mainButtonText}
-        />
-      </ScrollView>
+        </TouchableWithoutFeedback>
+      </Modal>
 
       <SuccessModal
-        visible={showSuccessModal}
-        message="Password edited successfully!"
-        onClose={handleSuccessModalClose}
+        visible={feedbackModal.visible}
+        message={feedbackModal.message}
+        subtitle={feedbackModal.subtitle}
+        onClose={handleFeedbackModalClose}
         iconName="correct"
-        iconColor="#22C55E"
-        autoCloseDelay={2500}
+        iconColor="#16A34A"
+        autoCloseDelay={2000}
       />
 
       {modalConfig && (
         <CustomModal
           isVisible={!!modalConfig}
           onClose={() => setModalConfig(null)}
-          title={modalConfig.title}
-          description={modalConfig.description}
-          iconName={modalConfig.iconName || "error"}
-          iconColor={modalConfig.iconColor || theme.colors.red}
-          primaryButtonTitle={modalConfig.primaryButtonTitle || "OK"}
+          {...modalConfig}
           onPrimaryButtonPress={
             modalConfig.onPrimaryButtonPress || (() => setModalConfig(null))
           }
-          secondaryButtonTitle={modalConfig.secondaryButtonTitle}
           onSecondaryButtonPress={
             modalConfig.onSecondaryButtonPress || (() => setModalConfig(null))
           }
@@ -432,157 +1003,4 @@ const EditPassword = () => {
   );
 };
 
-const getColorForStrength = (level: StrengthLevel) => {
-  switch (level) {
-    case "Very Weak":
-      return "#EF4444";
-    case "Weak":
-      return "#F59E0B";
-    case "Medium":
-      return "#EAB308";
-    case "Strong":
-      return "#22C55E";
-    case "Very Strong":
-      return "#16A34A";
-    default:
-      return "#E5E7EB";
-  }
-};
 export default EditPassword;
-
-const styles = StyleSheet.create({
-  container: {
-    paddingHorizontal: wp(5),
-    paddingBottom: hp(4),
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  loadingText: {
-    marginTop: hp(2),
-    fontSize: hp(2),
-    color: theme.colors.darkGray,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: hp(2),
-  },
-  title: {
-    fontSize: hp(3),
-    fontWeight: "bold",
-    color: theme.colors.dark,
-    textAlign: "center",
-    flex: 1,
-    marginLeft: -wp(7),
-  },
-  sectionTitle: {
-    fontSize: hp(2.5),
-    fontWeight: "bold",
-    color: theme.colors.dark,
-    marginVertical: hp(2),
-  },
-  label: {
-    color: theme.colors.darkGray,
-    fontSize: hp(1.8),
-    marginTop: hp(2),
-    fontWeight: "500",
-    marginBottom: hp(1),
-  },
-  pickerContainer: {
-    height: hp(6.5),
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: wp(4),
-    backgroundColor: "#FFFFFF",
-    borderRadius: theme.radius.xl,
-    borderWidth: 1,
-    borderColor: "#E0E0E0",
-  },
-  pickerText: {
-    fontSize: hp(1.8),
-    color: theme.colors.dark,
-  },
-  focusedInput: {
-    borderColor: "#FFD700",
-    borderWidth: 2,
-  },
-  strengthContainer: {
-    marginVertical: hp(1),
-  },
-  strengthText: {
-    fontSize: hp(1.8),
-    fontWeight: "600",
-    marginBottom: hp(1),
-  },
-  strengthBar: {
-    height: hp(0.7),
-    backgroundColor: "#E5E7EB",
-    borderRadius: theme.radius.sm,
-    overflow: "hidden",
-  },
-  strengthFill: {
-    height: "100%",
-    borderRadius: theme.radius.sm,
-  },
-  favoriteContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginVertical: hp(3),
-  },
-  mainButton: {
-    backgroundColor: "#FFD700",
-    height: hp(7),
-  },
-  mainButtonText: {
-    color: theme.colors.dark,
-    fontWeight: "bold",
-    fontSize: hp(2.2),
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  modalContent: {
-    backgroundColor: "white",
-    width: "85%",
-    maxHeight: "60%",
-    borderRadius: theme.radius.xl,
-    padding: wp(5),
-    shadowColor: "#000",
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.25,
-    shadowRadius: 3.84,
-    elevation: 5,
-  },
-  modalHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    borderBottomWidth: 1,
-    borderBottomColor: "#E0E0E0",
-    paddingBottom: hp(1.5),
-    marginBottom: hp(1.5),
-  },
-  modalTitle: {
-    fontSize: hp(2.2),
-    fontWeight: "bold",
-    color: theme.colors.dark,
-  },
-  categoryItem: {
-    paddingVertical: hp(1.8),
-  },
-  categoryItemText: {
-    fontSize: hp(2),
-    color: theme.colors.darkGray,
-  },
-});

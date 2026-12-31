@@ -1,79 +1,130 @@
-import Icon, { IconName } from '@/assets/icons/icons';
-import { theme } from '@/constants/theme';
-import { hp, wp } from '@/helpers/common';
-import React, { useEffect, useRef } from 'react';
+import Icon, { IconName } from "@/assets/icons/icons";
+import { theme } from "@/constants/theme";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-	Animated,
-	Modal,
-	StyleSheet,
-	Text,
-	TouchableWithoutFeedback,
-	View,
-} from 'react-native';
+  Animated,
+  Modal,
+  Text,
+  TouchableWithoutFeedback,
+  View,
+} from "react-native";
 
 interface SuccessModalProps {
   visible: boolean;
   message: string;
+  subtitle?: string;
   onClose: () => void;
   autoCloseDelay?: number;
   iconName?: IconName;
   iconColor?: string;
 }
 
+const getBadgePalette = (iconName: IconName, iconColor?: string) => {
+  const c = iconColor?.toLowerCase();
+  if (
+    iconName === "delete" ||
+    iconName === "error" ||
+    c === theme.colors.red.toLowerCase() ||
+    c === "#ef4444" ||
+    c === "#dc2626"
+  ) {
+    return { bg: "#FEE2E2", tint: "#DC2626" };
+  }
+  if (
+    c === theme.colors.primary.toLowerCase() ||
+    c === "#ffd400" ||
+    c === "#eab308"
+  ) {
+    return { bg: "#FEF08A", tint: "#1E1E1E" };
+  }
+  return { bg: "#DCFCE7", tint: "#16A34A" };
+};
+
 const SuccessModal: React.FC<SuccessModalProps> = ({
   visible,
   message,
+  subtitle,
   onClose,
   autoCloseDelay = 2000,
-  iconName = 'correct',
-  iconColor = '#22C55E',
+  iconName = "correct",
+  iconColor = "#16A34A",
 }) => {
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const scaleAnim = useRef(new Animated.Value(0.5)).current;
+  const [fadeAnim] = useState(() => new Animated.Value(0));
+  const [scaleAnim] = useState(() => new Animated.Value(0.88));
+  const [translateY] = useState(() => new Animated.Value(12));
+  const isClosingRef = useRef(false);
+  const onCloseRef = useRef(onClose);
 
   useEffect(() => {
-    if (visible) {
-      // Animación de entrada
-      Animated.parallel([
-        Animated.timing(fadeAnim, {
-          toValue: 1,
-          duration: 300,
-          useNativeDriver: true,
-        }),
-        Animated.spring(scaleAnim, {
-          toValue: 1,
-          friction: 6,
-          useNativeDriver: true,
-        }),
-      ]).start();
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
-      // Auto-cerrar después del delay
-      const timer = setTimeout(() => {
-        handleClose();
-      }, autoCloseDelay);
+  const handleClose = useCallback(() => {
+    if (isClosingRef.current) return;
+    isClosingRef.current = true;
 
-      return () => clearTimeout(timer);
-    }
-  }, [visible]);
-
-  const handleClose = () => {
     Animated.parallel([
       Animated.timing(fadeAnim, {
         toValue: 0,
-        duration: 250,
+        duration: 180,
         useNativeDriver: true,
       }),
       Animated.timing(scaleAnim, {
-        toValue: 0.5,
-        duration: 250,
+        toValue: 0.92,
+        duration: 180,
+        useNativeDriver: true,
+      }),
+      Animated.timing(translateY, {
+        toValue: 8,
+        duration: 180,
         useNativeDriver: true,
       }),
     ]).start(() => {
-      onClose();
+      isClosingRef.current = false;
+      onCloseRef.current();
     });
-  };
+  }, [fadeAnim, scaleAnim, translateY]);
+
+  useEffect(() => {
+    if (!visible) return;
+
+    isClosingRef.current = false;
+    fadeAnim.setValue(0);
+    scaleAnim.setValue(0.88);
+    translateY.setValue(12);
+
+    Animated.parallel([
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 200,
+        useNativeDriver: true,
+      }),
+      Animated.spring(scaleAnim, {
+        toValue: 1,
+        damping: 20,
+        stiffness: 280,
+        mass: 0.8,
+        useNativeDriver: true,
+      }),
+      Animated.spring(translateY, {
+        toValue: 0,
+        damping: 20,
+        stiffness: 280,
+        mass: 0.8,
+        useNativeDriver: true,
+      }),
+    ]).start();
+
+    const timer = setTimeout(() => {
+      handleClose();
+    }, autoCloseDelay);
+
+    return () => clearTimeout(timer);
+  }, [visible, autoCloseDelay, fadeAnim, scaleAnim, translateY, handleClose]);
 
   if (!visible) return null;
+
+  const badge = getBadgePalette(iconName, iconColor);
 
   return (
     <Modal
@@ -81,31 +132,58 @@ const SuccessModal: React.FC<SuccessModalProps> = ({
       visible={visible}
       animationType="none"
       onRequestClose={handleClose}
+      statusBarTranslucent
     >
       <TouchableWithoutFeedback onPress={handleClose}>
         <Animated.View
-          style={[
-            styles.overlay,
-            { opacity: fadeAnim },
-          ]}
+          style={{
+            flex: 1,
+            backgroundColor: "rgba(18, 18, 18, 0.36)",
+            justifyContent: "center",
+            alignItems: "center",
+            paddingHorizontal: 28,
+            opacity: fadeAnim,
+          }}
         >
           <Animated.View
-            style={[
-              styles.modalContainer,
-              {
-                transform: [{ scale: scaleAnim }],
-                opacity: fadeAnim,
-              },
-            ]}
+            style={{
+              width: "100%",
+              maxWidth: 320,
+              backgroundColor: "#FFFFFF",
+              borderRadius: 28,
+              borderWidth: 1,
+              borderColor: "#ECECEC",
+              paddingVertical: 26,
+              paddingHorizontal: 24,
+              alignItems: "center",
+              shadowColor: "#000",
+              shadowOffset: { width: 0, height: 10 },
+              shadowOpacity: 0.14,
+              shadowRadius: 22,
+              elevation: 10,
+              opacity: fadeAnim,
+              transform: [{ scale: scaleAnim }, { translateY }],
+            }}
           >
-            <View style={styles.iconContainer}>
-              <Icon 
-                name={iconName}
-                size={60} 
-                color={iconColor}
-              />
+            <View
+              className="mb-3.5 h-14 w-14 items-center justify-center"
+              style={{
+                borderRadius: 28,
+                backgroundColor: badge.bg,
+              }}
+            >
+              <Icon name={iconName} size={28} color={badge.tint} />
             </View>
-            <Text style={styles.message}>{message}</Text>
+
+            <Text className="text-center text-[17px] font-bold leading-[23px] text-[#1E1E1E]">
+              {message}
+            </Text>
+
+            {subtitle ? (
+              <Text className="mt-1.5 text-center text-[13.5px] leading-[19px] text-neutral-500">
+                {subtitle}
+              </Text>
+            ) : null}
           </Animated.View>
         </Animated.View>
       </TouchableWithoutFeedback>
@@ -114,36 +192,3 @@ const SuccessModal: React.FC<SuccessModalProps> = ({
 };
 
 export default SuccessModal;
-
-const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.4)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  modalContainer: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: theme.radius.xl,
-    paddingVertical: hp(3),
-    paddingHorizontal: wp(6),
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 15,
-    elevation: 10,
-    minWidth: wp(70),
-    maxWidth: wp(85),
-  },
-  iconContainer: {
-    marginBottom: hp(1.5),
-  },
-  message: {
-    fontSize: hp(2.2),
-    fontWeight: '600',
-    color: theme.colors.dark,
-    textAlign: 'center',
-    lineHeight: hp(3),
-  },
-});

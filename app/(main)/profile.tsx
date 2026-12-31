@@ -2,6 +2,7 @@ import { supabase } from "@/app/supabase";
 import CustomModal from "@/components/CustomModal";
 import FadeSlideIn from "@/components/FadeSlideIn";
 import ScreenWrapper from "@/components/ScreenWrapper";
+import { Skeleton } from "@/components/Skeleton";
 import SuccessModal from "@/components/SuccessModal";
 import { theme } from "@/constants/theme";
 import { useAuth } from "@/contexts/authContext";
@@ -55,6 +56,7 @@ export default function ProfileScreen() {
   const [successVisible, setSuccessVisible] = useState(false);
   const [modalConfig, setModalConfig] = useState<any>(null);
 
+  const [isLoadingStats, setIsLoadingStats] = useState(true);
   const [vaultStats, setVaultStats] = useState({
     totalKeys: 0,
     favoritesCount: 0,
@@ -82,6 +84,10 @@ export default function ProfileScreen() {
           });
         } catch (error) {
           console.warn("Failed to load profile vault summary:", error);
+        } finally {
+          if (active) {
+            setIsLoadingStats(false);
+          }
         }
       };
 
@@ -513,9 +519,18 @@ export default function ProfileScreen() {
                   </View>
                 </View>
 
-                <Text className="mt-6 text-[15px] text-neutral-500">
-                  {summaryStatusText}
-                </Text>
+                {isLoadingStats ? (
+                  <Skeleton
+                    width={240}
+                    height={16}
+                    borderRadius={8}
+                    style={{ marginTop: 24 }}
+                  />
+                ) : (
+                  <Text className="mt-6 text-[15px] text-neutral-500">
+                    {summaryStatusText}
+                  </Text>
+                )}
               </FadeSlideIn>
 
               {/* 3 Vault Stat Cards */}
@@ -526,9 +541,18 @@ export default function ProfileScreen() {
                     style={{ borderRadius: 24 }}
                   >
                     <Text className="text-[13px] text-neutral-500">Keys</Text>
-                    <Text className="mt-1.5 text-[24px] font-extrabold text-[#1E1E1E]">
-                      {vaultStats.totalKeys}
-                    </Text>
+                    {isLoadingStats ? (
+                      <Skeleton
+                        width={38}
+                        height={26}
+                        borderRadius={8}
+                        style={{ marginTop: 8 }}
+                      />
+                    ) : (
+                      <Text className="mt-1.5 text-[24px] font-extrabold text-[#1E1E1E]">
+                        {vaultStats.totalKeys}
+                      </Text>
+                    )}
                   </View>
 
                   <View
@@ -538,9 +562,18 @@ export default function ProfileScreen() {
                     <Text className="text-[13px] text-neutral-500">
                       Favorites
                     </Text>
-                    <Text className="mt-1.5 text-[24px] font-extrabold text-[#1E1E1E]">
-                      {vaultStats.favoritesCount}
-                    </Text>
+                    {isLoadingStats ? (
+                      <Skeleton
+                        width={38}
+                        height={26}
+                        borderRadius={8}
+                        style={{ marginTop: 8 }}
+                      />
+                    ) : (
+                      <Text className="mt-1.5 text-[24px] font-extrabold text-[#1E1E1E]">
+                        {vaultStats.favoritesCount}
+                      </Text>
+                    )}
                   </View>
 
                   <Pressable
@@ -551,15 +584,26 @@ export default function ProfileScreen() {
                     <Text className="text-[13px] text-neutral-500">
                       To review
                     </Text>
-                    <Text
-                      className="mt-1.5 text-[24px] font-extrabold"
-                      style={{
-                        color:
-                          vaultStats.attentionCount > 0 ? "#1E1E1E" : "#1E1E1E",
-                      }}
-                    >
-                      {vaultStats.attentionCount}
-                    </Text>
+                    {isLoadingStats ? (
+                      <Skeleton
+                        width={38}
+                        height={26}
+                        borderRadius={8}
+                        style={{ marginTop: 8 }}
+                      />
+                    ) : (
+                      <Text
+                        className="mt-1.5 text-[24px] font-extrabold"
+                        style={{
+                          color:
+                            vaultStats.attentionCount > 0
+                              ? "#1E1E1E"
+                              : "#1E1E1E",
+                        }}
+                      >
+                        {vaultStats.attentionCount}
+                      </Text>
+                    )}
                   </Pressable>
                 </View>
 

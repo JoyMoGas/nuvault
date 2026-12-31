@@ -1,5 +1,5 @@
 import { supabase } from "@/app/supabase";
-import Icon from "@/assets/icons/icons";
+import Icon, { IconName } from "@/assets/icons/icons";
 import CustomModal from "@/components/CustomModal";
 import FadeSlideIn from "@/components/FadeSlideIn";
 import FilterSwitch from "@/components/FilterSwitch";
@@ -9,6 +9,11 @@ import ScreenWrapper from "@/components/ScreenWrapper";
 import SearchBar from "@/components/SearchBar";
 import SecurityHealthCard from "@/components/SecurityHealthCard";
 import SettingsButton from "@/components/SettingsButton";
+import {
+  PasswordCardSkeleton,
+  SecurityHealthCardSkeleton,
+  Skeleton,
+} from "@/components/Skeleton";
 import SuccessModal from "@/components/SuccessModal";
 import { theme } from "@/constants/theme";
 import { useAuth } from "@/contexts/authContext";
@@ -18,31 +23,41 @@ import { getGreeting } from "@/helpers/greetings";
 import { getUserData } from "@/services/userService";
 import { deleteVault, fetchVaults } from "@/services/vaultsService";
 import { useNotificationsStore } from "@/store/notificationsStore";
+import * as Haptics from "expo-haptics";
 import { StatusBar } from "expo-status-bar";
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { AppState, ScrollView, StyleSheet, Text, View } from "react-native";
 
 interface Vault {
   id: string;
   user_id?: string;
-  service_name: string;
-  service_username: string;
+  service_name?: string;
+  service_username?: string;
   created_at?: string;
   is_favorite?: boolean;
   [key: string]: any;
   user?: Record<string, any>;
 }
 
-interface Payload {
-  eventType: "INSERT" | "UPDATE" | "DELETE";
-  new?: Vault;
-  old?: Vault;
+interface FeedbackToastState {
+  visible: boolean;
+  message: string;
+  subtitle?: string;
+  iconName: IconName;
+  iconColor: string;
 }
 
 const Home = () => {
-  const { user } = useAuth();
-  const [greeting, setGreeting] = useState(() => getGreeting(new Date()));
+  const { user, authInitialized } = useAuth();
+  const userId = user?.id;
+
+  const [greeting] = useState(() => getGreeting(new Date()));
   const [vaults, setVaults] = useState<Vault[]>([]);
+  const [isLoadingVaults, setIsLoadingVaults] = useState(true);
+  const [isLoadingHealth, setIsLoadingHealth] = useState(true);
+  const [realtimeUsername, setRealtimeUsername] = useState<string | null>(null);
+  const [isProfileChecked, setIsProfileChecked] = useState(false);
+
   const [healthStats, setHealthStats] = useState({
     securityStatus: 0,
     totalVaults: 0,
@@ -52,23 +67,60 @@ const Home = () => {
   });
   const [searchText, setSearchText] = useState("");
   const [selectedTag, setSelectedTag] = useState<"All" | "Favorites">("All");
-  const [username, setUsername] = useState((user as any)?.username || "User");
   const [modalConfig, setModalConfig] = useState<any>(null);
-  const [successModalVisible, setSuccessModalVisible] = useState(false);
-  const [successMessage, setSuccessMessage] = useState("");
+  const [feedbackToast, setFeedbackToast] = useState<FeedbackToastState>({
+    visible: false,
+    message: "",
+    iconName: "correct",
+    iconColor: "#16A34A",
+  });
 
-  const showSuccessModal = (message: string) => {
-    setSuccessMessage(message);
-    setSuccessModalVisible(true);
+  const resolvedUsername =
+    realtimeUsername ||
+    user?.username ||
+    (user?.user_metadata?.username as string | undefined) ||
+    "";
+
+  const isLoadingGreeting =
+    !resolvedUsername && (!authInitialized || (Boolean(userId) && !isProfileChecked));
+
+  const displayUsername =
+    resolvedUsername || user?.email?.split("@")[0] || "there";
+
+  const showSuccessModal = (
+    message: string,
+    options?: { subtitle?: string; iconName?: IconName; iconColor?: string },
+  ) => {
+    setFeedbackToast({
+      visible: true,
+      message,
+      subtitle: options?.subtitle,
+      iconName: options?.iconName || "correct",
+      iconColor: options?.iconColor || "#16A34A",
+    });
   };
 
   useEffect(() => {
-    setGreeting(getGreeting(new Date()));
-    const userDisplayName = (user as any)?.username;
-    if (userDisplayName) {
-      setUsername(userDisplayName);
-    }
-  }, [user]);
+    if (!userId || resolvedUsername) return;
+    let active = true;
+
+    (async () => {
+      try {
+        const res = await getUserData(userId);
+        if (active && res.success && res.data?.username) {
+          setRealtimeUsername(res.data.username);
+        }
+      } finally {
+        if (active) {
+          setIsProfileChecked(true);
+        }
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [userId, resolvedUsername]);
 
   const filteredVaults = vaults.filter(
     (vault) =>
@@ -81,43 +133,46 @@ const Home = () => {
     return true;
   });
 
-  const handleVaultEvent = async (payload: Payload) => {
-    if (payload.eventType === "INSERT" && payload.new?.id) {
-      const newVault: Vault = { ...payload.new };
-      if (newVault.user_id !== user?.id) return;
-      const res = await getUserData(newVault.user_id);
-      newVault.user = res.success ? res.data : {};
-      setVaults((prevVaults) => [newVault, ...prevVaults]);
-    }
-    if (payload.eventType === "DELETE" && payload.old?.id) {
-      setVaults((prevVaults) =>
-        prevVaults.filter((vault) => vault.id !== payload.old?.id),
-      );
-    }
-    if (payload.eventType === "UPDATE" && payload.new?.id) {
-      setVaults((prevVaults) =>
-        prevVaults.map((vault) =>
-          vault.id === payload.new?.id ? { ...vault, ...payload.new } : vault,
-        ),
-      );
-    }
-  };
+  const handleVaultEvent = useCallback(
+    async (payload: any) => {
+      if (payload.eventType === "INSERT" && payload.new?.id) {
+        const newVault: Vault = { ...payload.new };
+        if (!newVault.user_id || newVault.user_id !== userId) return;
+        const res = await getUserData(newVault.user_id);
+        newVault.user = res.success ? res.data : {};
+        setVaults((prevVaults) => [newVault, ...prevVaults]);
+      }
+      if (payload.eventType === "DELETE" && payload.old?.id) {
+        setVaults((prevVaults) =>
+          prevVaults.filter((vault) => vault.id !== payload.old?.id),
+        );
+      }
+      if (payload.eventType === "UPDATE" && payload.new?.id) {
+        setVaults((prevVaults) =>
+          prevVaults.map((vault) =>
+            vault.id === payload.new?.id ? { ...vault, ...payload.new } : vault,
+          ),
+        );
+      }
+    },
+    [userId],
+  );
 
   useEffect(() => {
-    if (!user?.id) return;
+    if (!userId) return;
     const userChannel = supabase
-      .channel(`user:${user.id}`)
+      .channel(`user:${userId}`)
       .on(
         "postgres_changes",
         {
           event: "UPDATE",
           schema: "public",
           table: "users",
-          filter: `userId=eq.${user.id}`,
+          filter: `userId=eq.${userId}`,
         },
         (payload: any) => {
-          if (payload.new.username) {
-            setUsername(payload.new.username);
+          if (payload.new?.username) {
+            setRealtimeUsername(payload.new.username);
           }
         },
       )
@@ -125,9 +180,12 @@ const Home = () => {
     return () => {
       supabase.removeChannel(userChannel);
     };
-  }, [user?.id]);
+  }, [userId]);
 
   useEffect(() => {
+    if (!userId) return;
+    let active = true;
+
     const vaultChannel = supabase
       .channel("vault_entries")
       .on(
@@ -136,21 +194,28 @@ const Home = () => {
         handleVaultEvent,
       )
       .subscribe();
-    fetchVaultsData();
+
+    (async () => {
+      try {
+        const res = await fetchVaults(userId, 1000);
+        if (!active) return;
+        if (res.success) {
+          setVaults(res.data || []);
+        } else {
+          console.error("Failed to fetch vaults:", res.msg);
+        }
+      } finally {
+        if (active) {
+          setIsLoadingVaults(false);
+        }
+      }
+    })();
+
     return () => {
+      active = false;
       supabase.removeChannel(vaultChannel);
     };
-  }, [user]);
-
-  const fetchVaultsData = async () => {
-    if (!user?.id) return;
-    const res = await fetchVaults(user.id, 1000);
-    if (res.success) {
-      setVaults(res.data || []);
-    } else {
-      console.error("Failed to fetch vaults:", res.msg);
-    }
-  };
+  }, [userId, handleVaultEvent]);
 
   const hydrateNotifications = useNotificationsStore(
     (state) => state.hydrateForUser,
@@ -160,23 +225,26 @@ const Home = () => {
   );
 
   useEffect(() => {
-    if (!user?.id) return;
-    hydrateNotifications(user.id);
+    if (!userId) return;
+    hydrateNotifications(userId);
     const subscription = AppState.addEventListener("change", (nextState) => {
-      if (nextState === "active" && user?.id) {
-        syncSecurityNotifications(user.id);
+      if (nextState === "active" && userId) {
+        syncSecurityNotifications(userId);
       }
     });
     return () => {
       subscription.remove();
     };
-  }, [user?.id, hydrateNotifications, syncSecurityNotifications]);
+  }, [userId, hydrateNotifications, syncSecurityNotifications]);
 
   useEffect(() => {
-    if (!user?.id) return;
+    if (!userId) return;
+    let active = true;
+
     const fetchSecurity = async () => {
       try {
-        const result = await getUserSecurityStatus(user.id);
+        const result = await getUserSecurityStatus(userId);
+        if (!active) return;
         setHealthStats({
           securityStatus: result.securityStatus,
           totalVaults: result.totalVaults,
@@ -184,42 +252,63 @@ const Home = () => {
           reusedCount: result.reusedCount,
           attentionCount: result.attentionCount,
         });
-        await syncSecurityNotifications(user.id);
+        await syncSecurityNotifications(userId);
       } catch (error) {
         console.error("Failed to fetch security status:", error);
+      } finally {
+        if (active) {
+          setIsLoadingHealth(false);
+        }
       }
     };
+
     fetchSecurity();
-  }, [user, vaults, syncSecurityNotifications]);
+    return () => {
+      active = false;
+    };
+  }, [userId, vaults, syncSecurityNotifications]);
 
   const handleDeleteRequest = (vaultToDelete: Vault) => {
     setModalConfig({
       iconName: "delete",
       iconColor: theme.colors.red,
-      title: "Confirm Deletion",
-      description: `Are you sure you want to delete the entry for "${vaultToDelete.service_name}"?`,
+      title: "Delete Key",
+      description: `Are you sure you want to permanently remove "${vaultToDelete.service_name}" from your vault?`,
       primaryButtonTitle: "Delete",
-      onPrimaryButtonPress: () => executeDelete(vaultToDelete.id),
+      onPrimaryButtonPress: () =>
+        executeDelete(vaultToDelete.id, vaultToDelete.service_name || "this key"),
       primaryButtonColor: theme.colors.red,
       secondaryButtonTitle: "Cancel",
     });
   };
 
-  const executeDelete = async (vaultId: string) => {
+  const executeDelete = async (vaultId: string, serviceName: string) => {
     setModalConfig(null);
     const res = await deleteVault(vaultId);
     if (res.success) {
       setVaults((prevVaults) => prevVaults.filter((v) => v.id !== vaultId));
+      Haptics.notificationAsync(
+        Haptics.NotificationFeedbackType.Success,
+      ).catch(() => {});
+      showSuccessModal("Key deleted", {
+        subtitle: `"${serviceName}" has been removed from your vault.`,
+        iconName: "delete",
+        iconColor: "#DC2626",
+      });
     } else {
       setModalConfig({
         iconName: "error",
         iconColor: theme.colors.red,
-        title: "Error",
+        title: "Couldn't Delete Key",
         description: res.msg || "Failed to delete the entry. Please try again.",
         primaryButtonTitle: "OK",
       });
     }
   };
+
+  const greetingLines = greeting.split("\n");
+  const greetingFirstLine = greetingLines[0] || "Good";
+  const greetingPeriod = greetingLines[1] || "day";
 
   const attentionMessage =
     healthStats.totalVaults === 0
@@ -244,19 +333,47 @@ const Home = () => {
                 <Text className="text-[12px] font-semibold uppercase tracking-[1.8px] text-neutral-500">
                   Your private safe
                 </Text>
-                <Text className="mt-2 text-[34px] font-extrabold leading-[39px] tracking-tight text-[#1E1E1E]">
-                  {greeting}, {username}
-                </Text>
+
+                {isLoadingGreeting ? (
+                  <View className="mt-2">
+                    <Text className="text-[34px] font-extrabold leading-[39px] tracking-tight text-[#1E1E1E]">
+                      {greetingFirstLine}
+                    </Text>
+                    <View className="mt-1 flex-row items-center gap-2">
+                      <Text className="text-[34px] font-extrabold leading-[39px] tracking-tight text-[#1E1E1E]">
+                        {greetingPeriod},
+                      </Text>
+                      <Skeleton width={118} height={30} borderRadius={12} />
+                    </View>
+                  </View>
+                ) : (
+                  <Text className="mt-2 text-[34px] font-extrabold leading-[39px] tracking-tight text-[#1E1E1E]">
+                    {greeting}, {displayUsername}
+                  </Text>
+                )}
               </View>
+
               <View className="flex-row items-center gap-2.5">
                 <NotificationButton />
-                <SettingsButton username={username} />
+                <SettingsButton
+                  username={displayUsername}
+                  loading={isLoadingGreeting}
+                />
               </View>
             </View>
 
-            <Text className="mt-2.5 text-[15px] text-neutral-500">
-              {attentionMessage}
-            </Text>
+            {isLoadingHealth ? (
+              <Skeleton
+                width={220}
+                height={16}
+                borderRadius={8}
+                style={{ marginTop: 12 }}
+              />
+            ) : (
+              <Text className="mt-2.5 text-[15px] text-neutral-500">
+                {attentionMessage}
+              </Text>
+            )}
           </FadeSlideIn>
 
           <FadeSlideIn
@@ -266,19 +383,27 @@ const Home = () => {
             delay={110}
             style={{ marginTop: 24 }}
           >
-            <SecurityHealthCard
-              score={healthStats.securityStatus}
-              totalKeys={healthStats.totalVaults}
-              weakCount={healthStats.weakCount}
-              reusedCount={healthStats.reusedCount}
-            />
+            {isLoadingHealth ? (
+              <SecurityHealthCardSkeleton />
+            ) : (
+              <SecurityHealthCard
+                score={healthStats.securityStatus}
+                totalKeys={healthStats.totalVaults}
+                weakCount={healthStats.weakCount}
+                reusedCount={healthStats.reusedCount}
+              />
+            )}
           </FadeSlideIn>
 
           <View className="mt-10 flex-row items-center justify-between">
             <Text className="text-[20px] font-bold">Your Keys</Text>
-            <Text className="text-[16px] text-neutral-500">
-              {tagFilteredVaults.length} of {vaults.length}
-            </Text>
+            {isLoadingVaults ? (
+              <Skeleton width={56} height={16} borderRadius={8} />
+            ) : (
+              <Text className="text-[16px] text-neutral-500">
+                {tagFilteredVaults.length} of {vaults.length}
+              </Text>
+            )}
           </View>
         </View>
 
@@ -291,14 +416,26 @@ const Home = () => {
             onSelect={setSelectedTag}
           />
 
-          {tagFilteredVaults.length === 0 ? (
+          {isLoadingVaults ? (
+            <View className="gap-2.5">
+              <PasswordCardSkeleton />
+              <PasswordCardSkeleton />
+              <PasswordCardSkeleton />
+            </View>
+          ) : tagFilteredVaults.length === 0 ? (
             <View style={styles.noVaultsContainer}>
               <Text style={styles.noVaultsText}>
-                {"You don't have any saved passwords yet."}
+                {selectedTag === "Favorites"
+                  ? "No favorite keys yet."
+                  : searchText.trim()
+                    ? "No matching keys found."
+                    : "You don't have any saved passwords yet."}
               </Text>
-              <Text style={styles.noVaultsText}>
-                Please press <Icon name="add" size={16} /> to start
-              </Text>
+              {selectedTag === "All" && !searchText.trim() && (
+                <Text style={styles.noVaultsText}>
+                  Please press <Icon name="add" size={16} /> to start
+                </Text>
+              )}
             </View>
           ) : (
             tagFilteredVaults.map((vault, index) => (
@@ -318,7 +455,7 @@ const Home = () => {
                     );
                   }}
                   onDeletePress={handleDeleteRequest}
-                  onShowSuccess={showSuccessModal}
+                  onShowSuccess={(message) => showSuccessModal(message)}
                 />
               </FadeSlideIn>
             ))
@@ -340,18 +477,17 @@ const Home = () => {
         />
       )}
 
-      {successModalVisible && (
-        <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-          <SuccessModal
-            visible={successModalVisible}
-            message={successMessage}
-            onClose={() => setSuccessModalVisible(false)}
-            iconName="correct"
-            iconColor="#22C55E"
-            autoCloseDelay={2000}
-          />
-        </View>
-      )}
+      <SuccessModal
+        visible={feedbackToast.visible}
+        message={feedbackToast.message}
+        subtitle={feedbackToast.subtitle}
+        onClose={() =>
+          setFeedbackToast((prev) => ({ ...prev, visible: false }))
+        }
+        iconName={feedbackToast.iconName}
+        iconColor={feedbackToast.iconColor}
+        autoCloseDelay={2000}
+      />
     </ScreenWrapper>
   );
 };

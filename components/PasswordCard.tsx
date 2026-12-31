@@ -7,6 +7,7 @@ import { EncryptionService } from "@/services/encryptionService";
 import { useSettingsStore } from "@/store/settingsStore";
 import Feather from "@expo/vector-icons/Feather";
 import * as Clipboard from "expo-clipboard";
+import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
@@ -98,8 +99,8 @@ const formatRelativeDate = (dateString?: string): string => {
 interface Vault {
   id: string;
   category_id?: number | string;
-  service_name: string;
-  service_username: string;
+  service_name?: string;
+  service_username?: string;
   encrypted_password?: string;
   password?: string;
   strength?: string;
@@ -144,6 +145,8 @@ const PasswordCard: React.FC<PasswordCardProps> = ({
   });
   const [isLoading, setIsLoading] = useState(false);
   const [chevronAnim] = useState(() => new Animated.Value(0));
+  const [favScale] = useState(() => new Animated.Value(1));
+  const [favPulse] = useState(() => new Animated.Value(0));
 
   const router = useRouter();
 
@@ -204,8 +207,56 @@ const PasswordCard: React.FC<PasswordCardProps> = ({
     setIsExpanded((prev) => !prev);
   };
 
+  const triggerFavoriteAnimation = (adding: boolean) => {
+    if (adding) {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      favPulse.setValue(0);
+      Animated.parallel([
+        Animated.sequence([
+          Animated.spring(favScale, {
+            toValue: 1.32,
+            speed: 40,
+            bounciness: 14,
+            useNativeDriver: true,
+          }),
+          Animated.spring(favScale, {
+            toValue: 1,
+            speed: 28,
+            bounciness: 10,
+            useNativeDriver: true,
+          }),
+        ]),
+        Animated.timing(favPulse, {
+          toValue: 1,
+          duration: 360,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+      ]).start(() => {
+        favPulse.setValue(0);
+      });
+    } else {
+      Haptics.selectionAsync().catch(() => {});
+      Animated.sequence([
+        Animated.timing(favScale, {
+          toValue: 0.78,
+          duration: 100,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.spring(favScale, {
+          toValue: 1,
+          speed: 30,
+          bounciness: 8,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    }
+  };
+
   const handleToggleFavorite = async () => {
     const newValue = !vault.is_favorite;
+    triggerFavoriteAnimation(newValue);
     onFavoriteChanged(vault.id, newValue);
     const { error } = await supabase
       .from("vault_entries")
@@ -220,13 +271,13 @@ const PasswordCard: React.FC<PasswordCardProps> = ({
   const handleCopyPassword = async () => {
     const auth = await authenticateForAction(
       `Confirm your identity to copy ${vault.service_name}'s password`,
-      { allowGraceWindow: true },
     );
     if (!auth.success) return;
 
     const plainText = await getAndSetDecryptedPassword();
     if (plainText && plainText !== "Error") {
       await Clipboard.setStringAsync(plainText);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
       onShowSuccess("Password copied to clipboard!");
     }
   };
@@ -235,7 +286,6 @@ const PasswordCard: React.FC<PasswordCardProps> = ({
     if (!showPassword) {
       const auth = await authenticateForAction(
         `Confirm your identity to view ${vault.service_name}'s password`,
-        { allowGraceWindow: true },
       );
       if (!auth.success) return;
 
@@ -269,6 +319,14 @@ const PasswordCard: React.FC<PasswordCardProps> = ({
 
   const strengthBadge = getStrengthBadge(vault.strength, vault.strength_score);
   const updatedLabel = formatRelativeDate(vault.updated_at || vault.created_at);
+  const favPulseScale = favPulse.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.7, 1.75],
+  });
+  const favPulseOpacity = favPulse.interpolate({
+    inputRange: [0, 0.2, 1],
+    outputRange: [0, 0.45, 0],
+  });
 
   return (
     <View
@@ -312,13 +370,28 @@ const PasswordCard: React.FC<PasswordCardProps> = ({
             accessibilityLabel={
               vault.is_favorite ? "Remove from favorites" : "Add to favorites"
             }
-            className="items-center justify-center active:opacity-70"
+            className="items-center justify-center"
+            style={{ width: 28, height: 28 }}
           >
-            <Icon
-              name="favorite"
-              size={23}
-              color={vault.is_favorite ? theme.colors.red : "#808080"}
+            <Animated.View
+              pointerEvents="none"
+              style={{
+                position: "absolute",
+                width: 26,
+                height: 26,
+                borderRadius: 13,
+                backgroundColor: "#FCA5A5",
+                opacity: favPulseOpacity,
+                transform: [{ scale: favPulseScale }],
+              }}
             />
+            <Animated.View style={{ transform: [{ scale: favScale }] }}>
+              <Icon
+                name="favorite"
+                size={23}
+                color={vault.is_favorite ? theme.colors.red : "#808080"}
+              />
+            </Animated.View>
           </Pressable>
 
           <Animated.View style={{ transform: [{ rotate: chevronRotate }] }}>
